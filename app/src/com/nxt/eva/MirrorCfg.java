@@ -11,7 +11,7 @@ public final class MirrorCfg {
     public static volatile int rot = 0;            // 附加旋转 0/90/180/270
     public static volatile boolean flipH = false;  // 水平镜像
     public static volatile int brightness = 0;     // -100 ~ 100
-    public static volatile boolean fit = false;    // false=铺满(裁切) true=整屏(留黑边)
+    public static volatile boolean fit = false;    // 测试版：默认铺满（裁切填满）
 
     private MirrorCfg() {}
 
@@ -21,6 +21,13 @@ public final class MirrorCfg {
 
     public static void load(Context c) {
         SharedPreferences p = sp(c);
+        // 测试版：旧配置统一重置，默认「铺满」
+        if (p.getInt("cfgv", 0) < 3) {
+            zoom = 1f; dx = 0f; dy = 0f; rot = 0; flipH = false; brightness = 0; fit = false;
+            p.edit().putInt("cfgv", 3).apply();
+            save(c);
+            return;
+        }
         zoom = p.getFloat("zoom", 1f);
         dx = p.getFloat("dx", 0f);
         dy = p.getFloat("dy", 0f);

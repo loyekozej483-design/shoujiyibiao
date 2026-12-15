@@ -82,6 +82,11 @@ public class BleLink {
     private static volatile byte[] mirrorLastSent = null;
     public static volatile BleLink INSTANCE = null;
     private static volatile byte[] mirrorLatest = null;
+    private static volatile byte[] customJpeg = null;
+    private static volatile boolean customMode = false;
+    private boolean newGen = false;          // BLE 21（新世代 daea52 / 5AA5 帧）
+    private static final int NG_OBF = 51;    // 5AA5 payload 每字节 +51
+    private static volatile int customRepeats = 0;
     private static volatile long mirrorLatestAt = 0L;
 
     public static void offerMirrorFrame(byte[] jpg) {
@@ -269,14 +274,16 @@ public class BleLink {
                 return;
             }
             String su = target.getUuid().toString();
-            String ver = su.endsWith("1") ? "20" : su.endsWith("0") ? "10" : "21";
+            String ver = su.endsWith("2") ? "21" : su.endsWith("1") ? "20" : "10";
             log("找到小牛服务（BLE " + ver + "）：" + su);
-            if (!"20".equals(ver)) {
-                error("这辆车的协议是 BLE " + ver + "，当前版本只实现了 BLE 20");
+            if (!"20".equals(ver) && !"21".equals(ver)) {
+                error("这辆车的协议是 BLE " + ver + "，当前版本支持 BLE 20 / 21");
                 return;
             }
-            chNotify = target.getCharacteristic(UUID.fromString("8ec94e31-f315-4f60-9fb8-838830daea51"));
-            chWrite = target.getCharacteristic(UUID.fromString("8ec94e32-f315-4f60-9fb8-838830daea51"));
+            newGen = "21".equals(ver);
+            String vv = newGen ? "2" : "1";
+            chNotify = target.getCharacteristic(UUID.fromString("8ec94e31-f315-4f60-9fb8-838830daea5" + vv));
+            chWrite = target.getCharacteristic(UUID.fromString("8ec94e32-f315-4f60-9fb8-838830daea5" + vv));
             if (chNotify == null || chWrite == null) {
                 for (BluetoothGattCharacteristic c : target.getCharacteristics()) log("  特征: " + c.getUuid());
                 error("服务里没有通知/写入特征值");
@@ -480,8 +487,86 @@ public class BleLink {
 
     // ------------------------------------------------------------------ 收到帧
 
+    // ------------------------------------------------------------------ BLE 21 新世代（5AA5 帧）
+
+    private static String ngChecksum(String hexUpper) {
+        int s = 0;
+        for (byte b : Proto.unhex(hexUpper)) s = (s + (b & 0xFF)) & 0xFF;
+        return String.format(Locale.US, "%02X", s);
+    }
+
+    /** 5AA5 帧：5A A5 | len(2) | cmd | payload(+51) | cksum | 96 */
+    private static String ngFrame(String cmd, String payloadHex) {
+        byte[] pl = Proto.unhex(payloadHex);
+        StringBuilder ob = new StringBuilder();
+        for (byte b : pl) ob.append(String.format(Locale.US, "%02X", (b + NG_OBF) & 0xFF));
+        String body = "5AA5" + String.format(Locale.US, "%04X", pl.length + 3) + cmd.toUpperCase(Locale.US) + ob;
+        return body + ngChecksum(body) + "96";
+    }
+
+    /** 5AA5 帧（payload 不做 +51 混淆，图像帧用） */
+    private static String ngFrameRaw(String cmd, String payloadHex) {
+        String body = "5AA5" + String.format(Locale.US, "%04X", payloadHex.length() / 2 + 3) + cmd.toUpperCase(Locale.US) + payloadHex.toUpperCase(Locale.US);
+        return body + ngChecksum(body) + "96";
+    }
+
+    private static String[] ngParse(String f) {
+        if (f == null || !f.startsWith("5AA5") || f.length() < 16) return null;
+        try {
+            int len = Integer.parseInt(f.substring(4, 8), 16);
+            if (f.length() != (len + 4) * 2) return null;
+            String body = f.substring(0, f.length() - 2);
+            if (!ngChecksum(body).equals(f.substring(f.length() - 2))) return null;
+            String cmd = f.substring(8, 10);
+            byte[] ob = Proto.unhex(f.substring(10, 10 + (len - 3) * 2));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : ob) sb.append(String.format(Locale.US, "%02X", (b - NG_OBF) & 0xFF));
+            return new String[]{cmd, sb.toString()};
+        } catch (Exception e) { return null; }
+    }
+
+    private void handleNewGenFrame(String f) {
+        String[] pr = ngParse(f);
+        if (pr == null) { log("← 5AA5 帧解析失败：" + f); return; }
+        String cmd = pr[0], data = pr[1];
+        log("← 5AA5 cmd=" + cmd + " data=" + data);
+        if (cmd.equals("81")) {
+            String codes = pendingCodes;
+            pendingCodes = null;
+            LinkedHashMap<String, String> out = new LinkedHashMap<String, String>();
+            if (codes != null) {
+                int pos = 0;
+                while (pos + 6 <= codes.length()) {
+                    String code = codes.substring(pos, pos + 6).toUpperCase(Locale.US);
+                    Fields.Spec spec = Fields.byCode(code);
+                    if (spec == null) { pos += 6; continue; }
+                    int end = pos + spec.len * 2;
+                    if (end > data.length()) break;
+                    out.put(Fields.nameOf(spec) + "(" + code + ")", Fields.decode(spec, data.substring(pos, end)));
+                    pos = end;
+                }
+            }
+            log("← 读应答：" + out);
+            if (!out.isEmpty()) ui.post(() -> listener.onField(out));
+            ui.post(() -> listener.onFrame("rx", f, data));
+            return;
+        }
+        if (cmd.equals("82") || cmd.equals("C2")) {
+            log("← 写应答：" + data);
+            ui.post(() -> listener.onFrame("rx", f, data));
+            return;
+        }
+        LinkedHashMap<String, String> fields = Fields.parseCoded(data);
+        ui.post(() -> listener.onFrame("push", f, data));
+        if (!fields.isEmpty()) {
+            log("← 推送：" + fields);
+            ui.post(() -> listener.onField(fields));
+        }
+    }
+
     private void onFrameRaw(String frameHex) {
         final String f = frameHex.toUpperCase(Locale.US);
+        if (newGen && f.startsWith("5AA5")) { handleNewGenFrame(f); return; }
         if (f.length() != 40) { log("← 非 20 字节帧（" + f.length() / 2 + "B）：" + f); return; }
         if (!Proto.csOk(f)) { log("← 校验不通过的帧：" + f); return; }
         String hdr = f.substring(0, 4);
@@ -883,10 +968,65 @@ public class BleLink {
 
     /** 实验6：官方序列 + 自定义图 + 同步更新的 0x0D 图像元数据头（块数/校验/宽高/长度） */
     public void startFixHeaderTest() { startReplayAsset("replay_fixhdr.txt", "修正图像头(实验6)", null); }
-    public void startEvaTest() { stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 投屏", null); }
-    public void startEvaLiveTest() { stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 实时投屏", null, true); }
+    public void startEvaTest() { customMode = false; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 投屏", null); }
+    public void startEvaLiveTest() { customMode = false; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 实时投屏", null, true); }
     /** 兼容模式：严格仿官方节奏（图像组时间、头→块间隔、2.1s 一帧），给老固件（NXT 玩家版）用 */
-    public void startEvaCompatTest() { pendingCompat = true; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 实时(兼容)", null, true); }
+    public void startEvaCompatTest() { customMode = false; pendingCompat = true; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 实时(兼容)", null, true); }
+
+    /** 退出投屏模式：发 440004=0D，仪表回到原厂界面（图片/导航卡片都消失） */
+    public void exitProjection() {
+        boolean wasCasting = fullReplayActive || mirrorMode || customMode || liveMode || navActive;
+        fullReplayActive = false;
+        liveMode = false;
+        liveCompat = false;
+        customMode = false;
+        customRepeats = 0;
+        compatGen++;
+        mirrorLastSent = null;
+        if (mirrorMode) {
+            mirrorMode = false;
+            try { CaptureService.stop(ctx); } catch (Exception ignored) {}
+            try { log("📱 已停止手机投屏"); } catch (Exception ignored) {}
+        }
+        navActive = false;
+        if (state != St.READY || sessionKey == null || sessionKey.isEmpty()) {
+            log("当前未连接/未握手，无法发送退出投屏指令");
+            return;
+        }
+        try {
+            poll.removeCallbacks(pollTask);
+            if (newGen) {
+                enqueueRaw(Proto.unhex(ngFrame("02", "4400040000000D1000120000000E")));
+                poll.postDelayed(pollTask, 1500);
+                log("⏏ 已退出投屏（5AA5），仪表回到原厂界面" + (wasCasting ? "" : "（当前本来没在投屏）"));
+                return;
+            }
+            String body = "012200" + Proto.aesEnc("4400040000000D000000000000000000", sessionKey);
+            final String exit = body + Proto.checksum(body);
+            enqueueRaw(Proto.unhex(exit));
+            poll.postDelayed(pollTask, 1500);
+            log("⏏ 已退出投屏，仪表回到原厂界面" + (wasCasting ? "" : "（当前本来没在投屏）"));
+        } catch (Exception e) {
+            log("退出投屏失败：" + e);
+        }
+    }
+
+    /** 自定义图片投屏：把选好的 JPEG 按兼容节奏推给仪表（推 3 次确保显示，之后保持静默） */
+    public void startCustomImageJpeg(byte[] jpg) {
+        if (state != St.READY) { log("先连接并完成握手，再投自定义图片"); return; }
+        if (jpg == null || jpg.length == 0) { log("图片无效"); return; }
+        try { CaptureService.stop(ctx); } catch (Exception ignored) {}
+        if (fullReplayActive) {
+            fullReplayActive = false; liveMode = false; liveCompat = false; mirrorMode = false;
+            poll.postDelayed(pollTask, 800);
+        }
+        customJpeg = jpg;
+        customMode = true;
+        customRepeats = 3;
+        pendingCompat = true;
+        log("🖼 自定义图片：" + jpg.length + "B / " + ((jpg.length + 500) / 501) + " 块，准备投屏…");
+        startReplayAsset("replay_eva.txt", "自定义图片", null, true);
+    }
 
     /** 停掉手机投屏（供切换到 EVA 投屏时调用） */
     private void stopMirrorIfAny() {
@@ -933,16 +1073,32 @@ public class BleLink {
         startReplayAsset(assetName, modeName, skiaPngAsset, false);
     }
 
+    /** BLE 21 新世代：5AA5 帧投屏会话（进入投屏 → 导航清零 → 图像节拍器） */
+    private void startNewGenSession(final String modeName, final int myGen) {
+        fullReplayActive = true;
+        liveMode = true;
+        liveCompat = true;
+        lastLiveImgAt = 0L;
+        mirrorLastSent = null;
+        log("▶ " + modeName + "（BLE 21 新世代协议 / 5AA5 帧）");
+        try {
+            enqueueRaw(Proto.unhex(ngFrame("02", "4400040000000C")));   // 进入投屏 0C
+        } catch (Exception e) { log("进入投屏失败：" + e); }
+        scheduleNavClear(myGen);
+        ui.postDelayed(() -> compatTickOnce(myGen), 1000);
+    }
+
     private void startReplayAsset(final String assetName, final String modeName, final String skiaPngAsset, final boolean liveEva) {
         if (state != St.READY) { log("先连接并完成握手"); return; }
         final boolean compat = pendingCompat;
         pendingCompat = false;
         final int myGen = ++compatGen;   // 旧节拍器作废
         if (fullReplayActive) {
-            fullReplayActive = false; liveMode = false; liveCompat = false;
+            fullReplayActive = false; liveMode = false; liveCompat = false; customMode = false; customRepeats = 0;
             if (mirrorMode) { mirrorMode = false; try { CaptureService.stop(ctx); } catch (Exception ignored) {} log("📱 已停止手机投屏"); }
             log("■ 已停止重放"); poll.postDelayed(pollTask, 1000); return;
         }
+        if (newGen) { startNewGenSession(modeName, myGen); return; }
         try {
             // 只用内置的官方投屏数据（避免手机上的旧实验文件导致仪表异常）
             java.io.BufferedReader br = new java.io.BufferedReader(
@@ -970,6 +1126,7 @@ public class BleLink {
                 }
             }
             boolean inImageGroup = false;
+            int navSkip = 0;
             String line;
             int total = 0;
             while ((line = br.readLine()) != null) {
@@ -978,6 +1135,10 @@ public class BleLink {
                 if (p.length < 3) continue;
                 int d = Integer.parseInt(p[0].trim());
                 total += d;
+                if (navSkip > 0) { navSkip--; continue; }   // 旧导航续帧，跳过（统一由 navClear 清零）
+                if (p[1].equals("F") && p.length >= 4 && p[2].startsWith("012203") && p[3].startsWith("100026")) {
+                    navSkip = 3; continue;                  // 旧导航组首帧，跳过
+                }
                 if (p[1].equals("I") && evaChunks != null) {
                     // 用 EVA 图替换官方图像帧（每组只发一次）
                     if (!inImageGroup) {
@@ -1028,6 +1189,7 @@ public class BleLink {
                     enqueueRaw(Proto.unhex(hex));
                 }, at);
             }
+            scheduleNavClear(myGen);
             if (liveEva) {
                 liveMode = true;
                 liveCompat = compat;
@@ -1039,7 +1201,7 @@ public class BleLink {
                     int nRead = 0;
                     for (int t = 400; t < total - 800; t += 500) {
                         ui.postDelayed(() -> {
-                            if (fullReplayActive && !mirrorMode) requestReadCodesQueued("10000210000610000331001C31001A");
+                            if (fullReplayActive && !mirrorMode && !customMode) requestReadCodesQueued("10000210000610000331001C31001A");
                         }, t);
                         nRead++;
                     }
@@ -1072,6 +1234,8 @@ public class BleLink {
                 liveMode = false;
                 liveCompat = false;
                 mirrorMode = false;
+                customMode = false;
+                customRepeats = 0;
                 poll.postDelayed(pollTask, 1000);
             }, total + 1000);
         } catch (Exception e) {
@@ -1099,6 +1263,71 @@ public class BleLink {
         }
     }
 
+    public boolean isCustomMode() { return customMode; }
+
+    /** 每 5 秒清一次导航栏：距离/时间归零、路名统一 EVA-01（去掉旧路线/旧地名），到达时间=当前时间 */
+    private void scheduleNavClear(final int gen) {
+        Runnable r = new Runnable() {
+            @Override public void run() {
+                if (gen != compatGen || !fullReplayActive || state != St.READY) return;
+                try {
+                    if (newGen) {
+                        enqueueRaw(Proto.unhex(ngFrame("02", buildNavClearPayloadHex())));
+                    } else {
+                        for (String f : buildNavClearFrames()) enqueueRaw(Proto.unhex(f));
+                    }
+                } catch (Exception e) {
+                    log("导航清零失败：" + e);
+                }
+                ui.postDelayed(this, 5000);
+            }
+        };
+        ui.postDelayed(r, 900);
+    }
+
+    /** 导航清零 TLV payload（64 字节 hex；老协议拆 4 帧、新世代直接进 5AA5 写帧） */
+    private String buildNavClearPayloadHex() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        int hh = c.get(java.util.Calendar.HOUR_OF_DAY);
+        int mm = c.get(java.util.Calendar.MINUTE);
+        byte[] d = new byte[64];
+        int p = 0;
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x26; d[p++] = 0x00; d[p++] = 0x01;                 // 转向 = 直行
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x29; d[p++] = 0x00; d[p++] = 0x00;                 // 距离 0
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x25; d[p++] = 0x00;                              // 比率 0
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x27; d[p++] = 0x00; d[p++] = 0x00;                 // 剩余 0
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x28; d[p++] = (byte) hh; d[p++] = (byte) mm;      // 到达=现在
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x2a;                                              // 路名留空
+        StringBuilder sb = new StringBuilder();
+        for (byte b : d) sb.append(String.format(Locale.US, "%02X", b & 0xFF));
+        return sb.toString();
+    }
+
+    /** 构造导航清零组（012203+010202+010201+010200，共 64 字节）
+     *  测试版：转向 0xFFFF（试“无箭头”）、路名留空、到达时间=当前时刻（十进制字节）、距离/时间=0 */
+    private String[] buildNavClearFrames() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        int hh = c.get(java.util.Calendar.HOUR_OF_DAY);
+        int mm = c.get(java.util.Calendar.MINUTE);
+        byte[] d = new byte[64];
+        int p = 0;
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x26; d[p++] = 0x00; d[p++] = 0x01;                 // 转向类型 = 0001（试：直行箭头）
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x29; d[p++] = 0x00; d[p++] = 0x00;                 // 下一动作距离 0
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x25; d[p++] = 0x00;                              // 比率 0
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x27; d[p++] = 0x00; d[p++] = 0x00;                 // 剩余里程 0
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x28; d[p++] = (byte) hh; d[p++] = (byte) mm;      // 到达=当前 时:分（十进制字节）
+        d[p++] = 0x10; d[p++] = 0x00; d[p++] = 0x2a;                                              // 路名留空
+        String[] hdrs = {"012203", "010202", "010201", "010200"};
+        String[] out = new String[4];
+        for (int i = 0; i < 4; i++) {
+            StringBuilder sb = new StringBuilder();
+            for (int k = 0; k < 16; k++) sb.append(String.format("%02X", d[i * 16 + k]));
+            String body = hdrs[i] + Proto.aesEnc(sb.toString(), sessionKey);
+            out[i] = body + Proto.checksum(body);
+        }
+        return out;
+    }
+
     /** 兼容模式发图：仿官方节奏 = 头1 →(150ms) 头2 →(85ms) 块0 →(16ms) 块1 … */
     private int compatLastChunks = 0;
 
@@ -1107,7 +1336,16 @@ public class BleLink {
         if (myGen != compatGen) return;                 // 已被新的会话取代
         if (!fullReplayActive || state != St.READY) return;
         long next;
-        if (mirrorMode) {
+        if (customMode) {
+            if (customRepeats > 0) {
+                compatLastChunks = sendCompatJpeg(customJpeg);
+                customRepeats--;
+                next = 2200;
+                if (customRepeats == 0) log("✅ 自定义图片已推送完成（保持显示）");
+            } else {
+                next = 5000;   // 静默保持
+            }
+        } else if (mirrorMode) {
             byte[] f = mirrorLatest;
             if (f != null && System.currentTimeMillis() - mirrorLatestAt < 2500) {
                 if (f == mirrorLastSent) {
@@ -1126,11 +1364,42 @@ public class BleLink {
             compatLastChunks = sendLiveEvaGroupCompat();
             next = compatLastChunks > 8 ? 650 : (compatLastChunks > 6 ? 550 : 450);
         }
+        if (newGen) next = 2000;
         if (rawQueueDepth > 8) next += 250;
         ui.postDelayed(() -> compatTickOnce(myGen), next);
     }
 
+    /** BLE 21 新世代图像：5AA5 type 0x0D（1201 头1 / 1202 头2 / 1203 块，块 ≤494B，payload 不 +51） */
+    private int sendNewGenJpeg(byte[] jpg) {
+        if (jpg == null || state != St.READY) return 0;
+        try {
+            final int CH = 494;
+            int cnt = (jpg.length + CH - 1) / CH;
+            int sum16 = 0;
+            for (byte b : jpg) sum16 = (sum16 + (b & 0xFF)) & 0xFFFF;
+            String h1 = "12010101" + String.format(Locale.US, "%04X", cnt) + "0000" + String.format(Locale.US, "%04X", sum16);
+            String h2 = "12020101" + "0159" + "00FF" + String.format(Locale.US, "%08X", jpg.length) + "00010000";
+            enqueueRaw(Proto.unhex(ngFrameRaw("0D", h1)));
+            ui.postDelayed(() -> enqueueRaw(Proto.unhex(ngFrameRaw("0D", h2))), 160);
+            for (int k = 0; k < cnt; k++) {
+                int off = k * CH;
+                int len = Math.min(CH, jpg.length - off);
+                StringBuilder sb = new StringBuilder();
+                sb.append(String.format(Locale.US, "1203%08X%04X", k, len));
+                for (int i = 0; i < len; i++) sb.append(String.format(Locale.US, "%02X", jpg[off + i] & 0xFF));
+                final byte[] fr = Proto.unhex(ngFrameRaw("0D", sb.toString()));
+                ui.postDelayed(() -> enqueueRaw(fr), 260 + 18L * k);
+            }
+            log("🖼 新世代图：" + jpg.length + "B / " + cnt + " 块" + (mirrorMode ? "（手机画面）" : customMode ? "（自定义图片）" : "（EVA " + liveSpeed + " km/h）"));
+            return cnt;
+        } catch (Exception e) {
+            log("新世代图发送失败：" + e);
+            return 0;
+        }
+    }
+
     private int sendCompatJpeg(byte[] jpg) {
+        if (newGen) return sendNewGenJpeg(jpg);
         if (jpg == null || state != St.READY || sessionKey == null || sessionKey.isEmpty()) return 0;
         try {
             String[] hp = ImageSender.headerPlains(jpg);
@@ -1494,6 +1763,10 @@ public class BleLink {
         pendingCodes = codesHex;
         lastQueuedReadAt = now;
         readBuf.setLength(0);
+        if (newGen) {
+            try { enqueueRaw(Proto.unhex(ngFrame("01", codesHex.toLowerCase(Locale.US)))); } catch (Exception ignored) {}
+            return;
+        }
         try {
             String data = codesHex.toLowerCase(Locale.US);
             int blocks = Math.max(1, (data.length() + 31) / 32);
@@ -1548,6 +1821,12 @@ public class BleLink {
     /** 写字段（0122 帧，明文 = 字段码 + 值；等控制指令确认后使用） */
     public void writeField(String codeHex, String valueHex) {
         if (state != St.READY) { log("先连接并完成握手"); return; }
+        if (newGen) {
+            String f = ngFrame("02", codeHex.toLowerCase(Locale.US) + valueHex.toUpperCase(Locale.US));
+            log("→ 写字段(5AA5) " + codeHex + " = " + valueHex);
+            enqueueRaw(Proto.unhex(f));
+            return;
+        }
         String plain = codeHex + valueHex;
         if (plain.length() % 2 == 1) plain += "0";
         while (plain.length() < 32) plain += "0";

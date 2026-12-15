@@ -4,6 +4,10 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Matrix;
+import android.graphics.Rect;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import java.util.Locale;
@@ -93,12 +97,94 @@ public final class ImageSender {
 
     /** 图像元数据头明文（1201 块数/字节和，1202 宽高/长度） */
     public static String[] headerPlains(byte[] jpeg) {
+        return headerPlains(jpeg, W, H);
+    }
+
+    /** 可指定宽高的头（实验：看仪表是否按头里的宽高放大图像区） */
+    public static String[] headerPlains(byte[] jpeg, int w, int h) {
         int cnt = (jpeg.length + CHUNK - 1) / CHUNK;
         int sum16 = 0;
         for (byte b : jpeg) sum16 = (sum16 + (b & 0xFF)) & 0xFFFF;
         String h1 = "1201" + "0101" + String.format(Locale.US, "%04X", cnt) + String.format(Locale.US, "%04X", sum16) + "0000000000000000";
-        String h2 = "1202" + "0101" + "0159" + "00FF" + String.format(Locale.US, "%08X", jpeg.length) + "00010000";
+        String h2 = "1202" + "0101" + String.format(Locale.US, "%04X", w) + String.format(Locale.US, "%04X", h)
+                + String.format(Locale.US, "%08X", jpeg.length) + "00010000";
         return new String[]{h1, h2};
+    }
+
+
+    // ---------------- 自定义图片投屏 ----------------
+
+    /** 把任意图片按「画面调节」参数（整屏/铺满、缩放、位移、旋转、镜像、亮度）画成 345×255 */
+    public static Bitmap fitToFrame(Bitmap src) {
+        if (src == null) return null;
+        int w = src.getWidth(), h = src.getHeight();
+        Matrix m = new Matrix();
+        if (MirrorCfg.rot != 0) m.postRotate(MirrorCfg.rot);
+        if (MirrorCfg.flipH) m.postScale(-1f, 1f);
+        Bitmap base = m.isIdentity() ? src : Bitmap.createBitmap(src, 0, 0, w, h, m, true);
+        int bw = base.getWidth(), bh = base.getHeight();
+        // 两步缩放：大图先缩到目标 2 倍左右再绘制，减少锯齿/发糊
+        float needPx = 2f * Math.max(W, H);
+        float srcMax = Math.max(bw, bh);
+        if (srcMax > needPx) {
+            float k = needPx / srcMax;
+            base = Bitmap.createScaledBitmap(base, Math.max(1, Math.round(bw * k)), Math.max(1, Math.round(bh * k)), true);
+            bw = base.getWidth(); bh = base.getHeight();
+        }
+        Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setFilterBitmap(true);
+        if (MirrorCfg.brightness != 0) {
+            float f = 1f + MirrorCfg.brightness / 100f;
+            ColorMatrix cm = new ColorMatrix(new float[]{
+                    f, 0, 0, 0, 0,
+                    0, f, 0, 0, 0,
+                    0, 0, f, 0, 0,
+                    0, 0, 0, 1, 0});
+            p.setColorFilter(new ColorMatrixColorFilter(cm));
+        }
+        c.drawColor(Color.rgb(6, 3, 12));
+        float zoom = Math.max(0.2f, Math.min(3f, MirrorCfg.zoom));
+        float udx = MirrorCfg.dx, udy = MirrorCfg.dy;
+        if (MirrorCfg.fit) {
+            float ss = Math.min(W / (float) bw, H / (float) bh) * zoom;
+            float dw = bw * ss, dh = bh * ss;
+            float left = (W - dw) / 2f + udx * W;
+            float top = (H - dh) / 2f + udy * H;
+            c.drawBitmap(base, new Rect(0, 0, bw, bh), new RectF(left, top, left + dw, top + dh), p);
+        } else {
+            float aspect = W / (float) H;
+            float nw, nh;
+            if (bw / (float) bh > aspect) { nh = bh; nw = bh * aspect; }
+            else { nw = bw; nh = bw / aspect; }
+            float cw = nw / zoom, ch = nh / zoom;
+            if (cw > bw || ch > bh) {
+                float k = Math.min(bw / cw, bh / ch);
+                cw *= k; ch *= k;
+            }
+            float cx = bw / 2f + udx * bw;
+            float cy = bh / 2f + udy * bh;
+            cx = Math.max(cw / 2f, Math.min(bw - cw / 2f, cx));
+            cy = Math.max(ch / 2f, Math.min(bh - ch / 2f, cy));
+            c.drawBitmap(base, new Rect(Math.round(cx - cw / 2f), Math.round(cy - ch / 2f),
+                            Math.round(cx + cw / 2f), Math.round(cy + ch / 2f)),
+                    new RectF(0, 0, W, H), p);
+        }
+        return out;
+    }
+
+    /** 编码自定义图片（静态图，质量优先：q 95→20，尽量贴着 maxBytes 上限） */
+    public static byte[] encodeCastImage(Bitmap frame, int maxBytes) {
+        if (frame == null) return null;
+        byte[] best = null;
+        for (int q = 95; q >= 20; q -= 5) {
+            byte[] t = toJpeg(frame, q);
+            if (t == null) continue;
+            if (best == null || t.length < best.length) best = t;
+            if (t.length <= maxBytes) { best = t; break; }
+        }
+        return best;
     }
 
     /** 生成一张 EVA 风格测试图 */

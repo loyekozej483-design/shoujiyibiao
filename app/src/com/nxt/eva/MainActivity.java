@@ -75,7 +75,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v14.2 启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v16.0 启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -332,7 +332,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：14.2\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：16.0\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -362,6 +362,65 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
 
     private static final int REQ_CAPTURE = 2001;
+    private static final int REQ_PICK = 2002;
+    private android.net.Uri lastCustomUri = null;
+
+    /** 把相册图片处理后投到仪表（自定义图片；静态图，预算 18KB 画质优先） */
+    private void castCustomFromUri(android.net.Uri uri) {
+        lastCustomUri = uri;
+        toast("正在处理图片…");
+        appendLog("🖼 处理图片：" + uri);
+        new Thread(() -> {
+            try {
+                android.graphics.Bitmap src;
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    src = android.graphics.BitmapFactory.decodeStream(in);
+                }
+                if (src == null) throw new Exception("无法解码图片");
+                android.graphics.Bitmap frame = ImageSender.fitToFrame(src);
+                byte[] jpg = ImageSender.encodeCastImage(frame, 18000);
+                if (jpg == null || jpg.length == 0) throw new Exception("图片编码失败");
+                runOnUiThread(() -> {
+                    appendLog("🖼 图片已处理：" + jpg.length + "B / " + ((jpg.length + 500) / 501) + " 块（" + frame.getWidth() + "×" + frame.getHeight() + "）");
+                    ble.startCustomImageJpeg(jpg);
+                    toast("自定义图片投屏已开始");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    toast("图片处理失败：" + e.getMessage());
+                    appendLog("❌ 图片处理失败：" + e);
+                });
+            }
+        }).start();
+    }
+
+    /** 画面调节关闭后：如果当前是自定义图片模式，按新参数重新裁切/推一次 */
+    private void retuneCastIfNeeded() {
+        if (lastCustomUri != null && ble != null && ble.isReady() && ble.isCustomMode()) {
+            castCustomFromUri(lastCustomUri);
+        }
+    }
+
+    /** 从相册选一张图 → 适配 345×255 → 投到仪表 */
+    private void pickCustomImage() {
+        pickCustomImageInternal();
+    }
+
+    private void pickCustomImageInternal() {
+        if (ble == null || !ble.isReady()) {
+            toast("先连接车并完成握手，再投自定义图片");
+            appendLog("⚠ 自定义图片需要先连接并握手");
+            return;
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("image/*");
+            startActivityForResult(i, REQ_PICK);
+        } catch (Exception e) {
+            toast("无法打开相册：" + e.getMessage());
+        }
+    }
 
     private void toggleScreenMirror() {
         if (CaptureService.running) {
@@ -388,6 +447,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     @Override protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
+        if (req == REQ_PICK) {
+            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            castCustomFromUri(data.getData());
+            return;
+        }
         if (req != REQ_CAPTURE) return;
         if (result != RESULT_OK || data == null) {
             toast("未授权录屏，手机投屏已取消");
@@ -523,10 +587,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
         new AlertDialog.Builder(this)
                 .setTitle("🎛 画面调节（实时生效）")
                 .setView(sv)
-                .setPositiveButton("完成", (d, w) -> MirrorCfg.save(this))
+                .setPositiveButton("完成", (d, w) -> { MirrorCfg.save(this); retuneCastIfNeeded(); })
                 .setNeutralButton("重置", (d, w) -> {
                     MirrorCfg.reset();
                     MirrorCfg.save(this);
+                    retuneCastIfNeeded();
                     showMirrorAdjustDialog();
                 })
                 .setNegativeButton("关闭", null)
@@ -652,6 +717,16 @@ public class MainActivity extends Activity implements BleLink.Listener {
         adjustBtn.setOnClickListener(v -> showMirrorAdjustDialog());
         row3.addView(adjustBtn, Ui.row1(this, dp(10)));
         content.addView(row3, Ui.ml(this, dp(16), dp(10), dp(16), 0));
+
+        Button customImgBtn = Ui.button(this, "🖼 自定义图片投屏（从相册选图）", Ui.PURPLE, false);
+        customImgBtn.setOnClickListener(v -> pickCustomImage());
+        content.addView(customImgBtn, Ui.ml(this, dp(16), dp(10), dp(16), 0));
+
+        Button exitCastBtn = Ui.button(this, "⏏ 退出投屏（恢复原厂仪表界面）", Ui.AMBER, false);
+        exitCastBtn.setOnClickListener(v -> ble.exitProjection());
+        content.addView(exitCastBtn, Ui.ml(this, dp(16), dp(10), dp(16), 0));
+
+
         TextView safeTip = Ui.text(this, "⚠ 投屏时若仪表出现重启、黑屏或卡死：请立即关闭蓝牙并退出本软件，稍等片刻再重试。使用风险自负（后果自负）。", 10, Ui.AMBER, false);
         content.addView(safeTip, Ui.ml(this, dp(18), dp(8), dp(18), 0));
 
@@ -664,16 +739,6 @@ public class MainActivity extends Activity implements BleLink.Listener {
         final LinearLayout adv = new LinearLayout(this);
         adv.setOrientation(LinearLayout.VERTICAL);
         adv.setVisibility(View.GONE);
-
-        LinearLayout advA = new LinearLayout(this);
-        advA.setOrientation(LinearLayout.HORIZONTAL);
-        Button nav = Ui.button(this, "官方导航投屏", Ui.CYAN, false);
-        nav.setOnClickListener(v -> ble.toggleNavReplay());
-        advA.addView(nav, Ui.row1(this, 0));
-        Button replay = Ui.button(this, "官方地图重放", Ui.PINK, false);
-        replay.setOnClickListener(v -> ble.startFullReplay());
-        advA.addView(replay, Ui.row1(this, dp(10)));
-        adv.addView(advA, Ui.ml(this, 0, dp(8), 0, 0));
 
         LinearLayout advB = new LinearLayout(this);
         advB.setOrientation(LinearLayout.HORIZONTAL);
