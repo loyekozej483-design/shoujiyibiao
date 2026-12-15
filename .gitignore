@@ -1,0 +1,10 @@
+﻿# build outputs
+build/
+dist/
+keys/
+toolchain/
+# local data
+captures/
+secrets/
+*.log
+*.cfa
