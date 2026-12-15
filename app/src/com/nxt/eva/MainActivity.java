@@ -75,7 +75,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v16.0 启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v16.1 启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -332,7 +332,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：16.0\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：16.1\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -363,6 +363,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     private static final int REQ_CAPTURE = 2001;
     private static final int REQ_PICK = 2002;
+    private static final int REQ_BG = 2004;
     private android.net.Uri lastCustomUri = null;
 
     /** 把相册图片处理后投到仪表（自定义图片；静态图，预算 18KB 画质优先） */
@@ -402,6 +403,23 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     /** 从相册选一张图 → 适配 345×255 → 投到仪表 */
+    /** 实时数据投屏（自定义背景）：从相册选一张背景图 */
+    private void pickBgImage() {
+        if (ble == null || !ble.isReady()) {
+            toast("先连接车并完成握手，再开实时数据投屏");
+            appendLog("⚠ 实时数据投屏需要先连接并握手");
+            return;
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("image/*");
+            startActivityForResult(i, REQ_BG);
+        } catch (Exception e) {
+            toast("无法打开相册：" + e.getMessage());
+        }
+    }
+
     private void pickCustomImage() {
         pickCustomImageInternal();
     }
@@ -447,6 +465,33 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     @Override protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
+        if (req == REQ_BG) {
+            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            final android.net.Uri uri = data.getData();
+            toast("正在处理背景图…");
+            appendLog("🎨 选择背景图：" + uri);
+            new Thread(() -> {
+                try {
+                    android.graphics.Bitmap src;
+                    try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                        src = android.graphics.BitmapFactory.decodeStream(in);
+                    }
+                    if (src == null) throw new Exception("无法解码图片");
+                    android.graphics.Bitmap bg = ImageSender.coverToFrame(src);
+                    runOnUiThread(() -> {
+                        appendLog("🎨 背景图已就绪：" + bg.getWidth() + "×" + bg.getHeight());
+                        ble.startBgLive(bg);
+                        toast("实时数据投屏（自定义背景）已开始");
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        toast("背景图处理失败：" + e.getMessage());
+                        appendLog("❌ 背景图失败：" + e);
+                    });
+                }
+            }).start();
+            return;
+        }
         if (req == REQ_PICK) {
             if (result != RESULT_OK || data == null || data.getData() == null) return;
             castCustomFromUri(data.getData());
@@ -707,6 +752,10 @@ public class MainActivity extends Activity implements BleLink.Listener {
         evaBtn.setOnClickListener(v -> ble.startEvaTest());
         row2.addView(evaBtn, Ui.row1(this, dp(10)));
         content.addView(row2, Ui.ml(this, dp(16), dp(10), dp(16), 0));
+
+        Button bgLiveBtn = Ui.button(this, "🎨 实时数据投屏（自定义背景）", Ui.AMBER, true);
+        bgLiveBtn.setOnClickListener(v -> pickBgImage());
+        content.addView(bgLiveBtn, Ui.ml(this, dp(16), dp(10), dp(16), 0));
 
         LinearLayout row3 = new LinearLayout(this);
         row3.setOrientation(LinearLayout.HORIZONTAL);

@@ -83,6 +83,93 @@ public final class ImageSender {
         return bmp;
     }
 
+    /** 把任意图铺满裁切成 345×255（背景用） */
+    public static Bitmap coverToFrame(Bitmap src) {
+        if (src == null) return null;
+        Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setFilterBitmap(true);
+        int bw = src.getWidth(), bh = src.getHeight();
+        float aspect = W / (float) H;
+        float nw, nh;
+        if (bw / (float) bh > aspect) { nh = bh; nw = bh * aspect; }
+        else { nw = bw; nh = bw / aspect; }
+        float left = (bw - nw) / 2f, top = (bh - nh) / 2f;
+        c.drawBitmap(src, new Rect(Math.round(left), Math.round(top), Math.round(left + nw), Math.round(top + nh)),
+                new RectF(0, 0, W, H), p);
+        return out;
+    }
+
+    /** 实时数据 + 自定义背景：背景图（345×255）上叠数据，带黑描边保证可读 */
+    public static Bitmap renderLiveOnBg(Bitmap bg, int speed, int soc, double voltageEst, long mileage, int current) {
+        Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setFilterBitmap(true);
+        if (bg != null) c.drawBitmap(bg, 0, 0, p);
+        else c.drawColor(Color.rgb(8, 4, 16));
+        // 压暗 + 上下暗带，保证文字可读
+        p.setFilterBitmap(false);
+        p.setColor(Color.argb(70, 0, 0, 0));
+        c.drawRect(0, 0, W, H, p);
+        p.setColor(Color.argb(130, 0, 0, 0));
+        c.drawRect(0, 0, W, 32, p);
+        c.drawRect(0, H - 34, W, H, p);
+
+        p.setShadowLayer(4f, 0f, 0f, Color.BLACK);
+        p.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        p.setTextSize(11f);
+        p.setColor(Color.WHITE);
+        c.drawText("XING08", 14, 21, p);
+        String clock = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date());
+        p.setColor(Color.rgb(255, 214, 102));
+        float cw = p.measureText(clock);
+        c.drawText(clock, W - 14 - cw, 21, p);
+
+        p.setTextSize(56f);
+        p.setColor(Color.WHITE);
+        String sp = String.valueOf(speed);
+        c.drawText(sp, 16, 118, p);
+        float spW = p.measureText(sp);
+        p.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        p.setTextSize(12f);
+        p.setColor(Color.rgb(225, 225, 225));
+        c.drawText("KM/H", 20 + spW + 8, 114, p);
+
+        p.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        p.setTextSize(30f);
+        int socCol = soc < 0 ? Color.rgb(190, 190, 190) : (soc <= 15 ? Color.rgb(255, 70, 90) : (soc <= 35 ? Color.rgb(255, 200, 0) : Color.rgb(90, 255, 130)));
+        p.setColor(socCol);
+        c.drawText(soc >= 0 ? (soc + "%") : "--%", 196, 74, p);
+        p.setColor(Color.argb(150, 0, 0, 0));
+        c.drawRect(196, 84, 331, 92, p);
+        if (soc >= 0) {
+            p.setColor(socCol);
+            c.drawRect(196, 84, 196 + 135f * Math.max(0f, Math.min(100, soc)) / 100f, 92, p);
+        }
+        p.setTextSize(17f);
+        p.setColor(Color.rgb(255, 220, 100));
+        c.drawText(voltageEst > 0 ? String.format(Locale.US, "%.1fV", voltageEst) : "--", 196, 128, p);
+        p.setColor(Color.rgb(240, 240, 240));
+        c.drawText("ODO " + (mileage >= 0 ? String.valueOf(mileage) : "--"), 196, 164, p);
+        p.setColor(Color.rgb(0, 235, 255));
+        c.drawText("CUR " + (current >= 0 ? String.valueOf(current) : "--") + "A", 196, 200, p);
+        return bmp;
+    }
+
+    /** 编码「实时数据 + 自定义背景」图 */
+    public static byte[] liveBgJpeg(Bitmap bg, int speed, int soc, double voltageEst, long mileage, int current, int maxBytes) {
+        Bitmap bmp = renderLiveOnBg(bg, speed, soc, voltageEst, mileage, current);
+        byte[] out = null;
+        for (int q = 45; q >= 15; q -= 5) {
+            out = toJpeg(bmp, q);
+            if (out.length <= maxBytes) break;
+        }
+        bmp.recycle();
+        return out;
+    }
+
     /** 编码实时 EVA 图（控制在 maxBytes 内：优先质量 55，逐级降低） */
     public static byte[] liveJpeg(int speed, int soc, double voltageEst, long mileage, int current, int maxBytes) {
         Bitmap bmp = renderEvaLive(speed, soc, voltageEst, mileage, current);

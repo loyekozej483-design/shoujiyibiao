@@ -87,6 +87,8 @@ public class BleLink {
     private boolean newGen = false;          // BLE 21（新世代 daea52 / 5AA5 帧）
     private static final int NG_OBF = 51;    // 5AA5 payload 每字节 +51
     private static volatile int customRepeats = 0;
+    private static volatile android.graphics.Bitmap bgBmp = null;
+    private static volatile boolean bgMode = false;   // 实时数据 + 自定义背景
     private static volatile long mirrorLatestAt = 0L;
 
     public static void offerMirrorFrame(byte[] jpg) {
@@ -968,10 +970,10 @@ public class BleLink {
 
     /** 实验6：官方序列 + 自定义图 + 同步更新的 0x0D 图像元数据头（块数/校验/宽高/长度） */
     public void startFixHeaderTest() { startReplayAsset("replay_fixhdr.txt", "修正图像头(实验6)", null); }
-    public void startEvaTest() { customMode = false; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 投屏", null); }
-    public void startEvaLiveTest() { customMode = false; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 实时投屏", null, true); }
+    public void startEvaTest() { customMode = false; bgMode = false; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 投屏", null); }
+    public void startEvaLiveTest() { customMode = false; bgMode = false; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 实时投屏", null, true); }
     /** 兼容模式：严格仿官方节奏（图像组时间、头→块间隔、2.1s 一帧），给老固件（NXT 玩家版）用 */
-    public void startEvaCompatTest() { customMode = false; pendingCompat = true; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 实时(兼容)", null, true); }
+    public void startEvaCompatTest() { customMode = false; bgMode = false; pendingCompat = true; stopMirrorIfAny(); startReplayAsset("replay_eva.txt", "EVA 实时(兼容)", null, true); }
 
     /** 退出投屏模式：发 440004=0D，仪表回到原厂界面（图片/导航卡片都消失） */
     public void exitProjection() {
@@ -981,6 +983,7 @@ public class BleLink {
         liveCompat = false;
         customMode = false;
         customRepeats = 0;
+        bgMode = false;
         compatGen++;
         mirrorLastSent = null;
         if (mirrorMode) {
@@ -1011,6 +1014,23 @@ public class BleLink {
         }
     }
 
+    /** 实时数据投屏（自定义背景）：背景图 345×255 + 实时数据叠加，走兼容节奏持续刷新 */
+    public void startBgLive(android.graphics.Bitmap bg) {
+        if (state != St.READY) { log("先连接并完成握手"); return; }
+        if (bg == null) { log("背景图片无效"); return; }
+        try { CaptureService.stop(ctx); } catch (Exception ignored) {}
+        if (fullReplayActive) {
+            fullReplayActive = false; liveMode = false; liveCompat = false; mirrorMode = false;
+            customMode = false; customRepeats = 0; bgMode = false;
+            poll.postDelayed(pollTask, 800);
+        }
+        bgBmp = bg;
+        bgMode = true;
+        pendingCompat = true;
+        log("🎨 实时数据投屏（自定义背景）启动…");
+        startReplayAsset("replay_eva.txt", "实时数据(自定义背景)", null, true);
+    }
+
     /** 自定义图片投屏：把选好的 JPEG 按兼容节奏推给仪表（推 3 次确保显示，之后保持静默） */
     public void startCustomImageJpeg(byte[] jpg) {
         if (state != St.READY) { log("先连接并完成握手，再投自定义图片"); return; }
@@ -1022,6 +1042,7 @@ public class BleLink {
         }
         customJpeg = jpg;
         customMode = true;
+        bgMode = false;
         customRepeats = 3;
         pendingCompat = true;
         log("🖼 自定义图片：" + jpg.length + "B / " + ((jpg.length + 500) / 501) + " 块，准备投屏…");
@@ -1045,6 +1066,7 @@ public class BleLink {
             poll.postDelayed(pollTask, 800);
         }
         mirrorMode = true;
+        bgMode = false;
         pendingCompat = true;
         startReplayAsset("replay_eva.txt", "手机投屏", null, true);
     }
@@ -1094,7 +1116,7 @@ public class BleLink {
         pendingCompat = false;
         final int myGen = ++compatGen;   // 旧节拍器作废
         if (fullReplayActive) {
-            fullReplayActive = false; liveMode = false; liveCompat = false; customMode = false; customRepeats = 0;
+            fullReplayActive = false; liveMode = false; liveCompat = false; customMode = false; customRepeats = 0; bgMode = false;
             if (mirrorMode) { mirrorMode = false; try { CaptureService.stop(ctx); } catch (Exception ignored) {} log("📱 已停止手机投屏"); }
             log("■ 已停止重放"); poll.postDelayed(pollTask, 1000); return;
         }
@@ -1201,7 +1223,7 @@ public class BleLink {
                     int nRead = 0;
                     for (int t = 400; t < total - 800; t += 500) {
                         ui.postDelayed(() -> {
-                            if (fullReplayActive && !mirrorMode && !customMode) requestReadCodesQueued("10000210000610000331001C31001A");
+                            if (fullReplayActive && !mirrorMode && !customMode && !bgMode) requestReadCodesQueued("10000210000610000331001C31001A");
                         }, t);
                         nRead++;
                     }
@@ -1336,7 +1358,10 @@ public class BleLink {
         if (myGen != compatGen) return;                 // 已被新的会话取代
         if (!fullReplayActive || state != St.READY) return;
         long next;
-        if (customMode) {
+        if (bgMode) {
+            compatLastChunks = sendLiveBgGroupCompat();
+            next = compatLastChunks > 8 ? 650 : (compatLastChunks > 6 ? 550 : 450);
+        } else if (customMode) {
             if (customRepeats > 0) {
                 compatLastChunks = sendCompatJpeg(customJpeg);
                 customRepeats--;
@@ -1417,6 +1442,17 @@ public class BleLink {
             return cf.length;
         } catch (Exception e) {
             log("兼容图发送失败：" + e);
+            return 0;
+        }
+    }
+
+    private int sendLiveBgGroupCompat() {
+        if (state != St.READY || sessionKey == null || sessionKey.isEmpty()) return 0;
+        try {
+            byte[] jpg = ImageSender.liveBgJpeg(bgBmp, liveSpeed, liveSoc, liveVoltage, liveMileage, liveCurrent, 3600);
+            return sendCompatJpeg(jpg);
+        } catch (Exception e) {
+            log("自定义背景实时图生成失败：" + e);
             return 0;
         }
     }
@@ -1858,6 +1894,7 @@ public class BleLink {
 
     public void stop() {
         navActive = false;
+        bgMode = false;
         poll.removeCallbacks(pollTask);
         stopScan();
         try { if (gatt != null) gatt.disconnect(); } catch (Exception ignored) {}
