@@ -38,7 +38,7 @@
 
 ## 安装
 
-1. 下载 [`release/手机仪表.apk`](release/手机仪表.apk)（**v14.2 正式版**；也可在 GitHub 仓库的 **Releases** 页面下载同名安装包）
+1. 下载 [`release/手机仪表.apk`](release/手机仪表.apk)（**v14.2 正式版**；也可在 GitHub 仓库的 **Releases** 页面下载（附件名 shoujiyibiao.apk））
 2. 传到手机安装（Android 8.0+，需允许"安装未知来源应用"）
 3. 打开 → 用**小牛账号**登录并选车（账号密码只用于换取本车 BLE 密钥，不保存在云端别处）
    - 也支持「手动 BLE 密码」方式（若你已知本车 BLE 密码）
