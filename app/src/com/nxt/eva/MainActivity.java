@@ -75,7 +75,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v16.1 启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v16.2 启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -332,7 +332,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：16.1\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：16.2\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -403,6 +403,28 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     /** 从相册选一张图 → 适配 345×255 → 投到仪表 */
+    /** 实时数据投屏：直接用内置的默认背景图（那张头像照片） */
+    private void startBgLiveDefault() {
+        if (ble == null || !ble.isReady()) {
+            toast("先连接车并完成握手，再开实时数据投屏");
+            appendLog("⚠ 实时数据投屏需要先连接并握手");
+            return;
+        }
+        try {
+            java.io.InputStream in = getAssets().open("bg_default.jpg");
+            android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeStream(in);
+            in.close();
+            if (src == null) throw new Exception("默认背景解码失败");
+            android.graphics.Bitmap bg = ImageSender.coverToFrame(src);
+            appendLog("🎨 实时数据投屏（默认背景）连接中…");
+            ble.startBgLive(bg);
+            toast("实时数据投屏（默认背景）已开始");
+        } catch (Exception e) {
+            toast("背景读取失败：" + e.getMessage());
+            appendLog("❌ 默认背景失败：" + e);
+        }
+    }
+
     /** 实时数据投屏（自定义背景）：从相册选一张背景图 */
     private void pickBgImage() {
         if (ble == null || !ble.isReady()) {
@@ -753,9 +775,15 @@ public class MainActivity extends Activity implements BleLink.Listener {
         row2.addView(evaBtn, Ui.row1(this, dp(10)));
         content.addView(row2, Ui.ml(this, dp(16), dp(10), dp(16), 0));
 
-        Button bgLiveBtn = Ui.button(this, "🎨 实时数据投屏（自定义背景）", Ui.AMBER, true);
-        bgLiveBtn.setOnClickListener(v -> pickBgImage());
-        content.addView(bgLiveBtn, Ui.ml(this, dp(16), dp(10), dp(16), 0));
+        LinearLayout bgRow = new LinearLayout(this);
+        bgRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button bgLiveBtn = Ui.button(this, "🎨 实时数据投屏", Ui.AMBER, true);
+        bgLiveBtn.setOnClickListener(v -> startBgLiveDefault());
+        bgRow.addView(bgLiveBtn, Ui.row1(this, 0));
+        Button bgPickBtn = Ui.button(this, "🖼 更换背景图", Ui.CYAN, false);
+        bgPickBtn.setOnClickListener(v -> pickBgImage());
+        bgRow.addView(bgPickBtn, Ui.row1(this, dp(10)));
+        content.addView(bgRow, Ui.ml(this, dp(16), dp(10), dp(16), 0));
 
         LinearLayout row3 = new LinearLayout(this);
         row3.setOrientation(LinearLayout.HORIZONTAL);
