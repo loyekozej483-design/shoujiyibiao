@@ -90,6 +90,7 @@ public class CaptureService extends Service {
         if (data == null) { stopSelf(); return START_NOT_STICKY; }
         try {
             startForegroundCompat();
+        addKeepOnOverlay();
             ht = new HandlerThread("eva-capture");
             ht.start();
             h = new Handler(ht.getLooper());
@@ -261,6 +262,41 @@ public class CaptureService extends Service {
         return s;
     }
 
+    private android.view.View keepOnView = null;
+    private android.view.WindowManager keepOnWm = null;
+
+    /** 透明 1×1 悬浮窗 + KEEP_SCREEN_ON：切到其他 App（如 CarLife 车机端）时也保持亮屏，MediaProjection 才不断流 */
+    private void addKeepOnOverlay() {
+        try {
+            if (keepOnView != null) return;
+            if (!android.provider.Settings.canDrawOverlays(this)) return;
+            keepOnWm = (android.view.WindowManager) getSystemService(WINDOW_SERVICE);
+            android.view.View v = new android.view.View(this);
+            v.setKeepScreenOn(true);
+            android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
+                    1, 1,
+                    android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                            | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                    android.graphics.PixelFormat.TRANSLUCENT);
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            keepOnWm.addView(v, lp);
+            keepOnView = v;
+            logApp("💡 已开启“全局保持亮屏”（切到其他 App 也亮屏）");
+        } catch (Exception e) {
+            logApp("⚠ 保持亮屏悬浮窗失败：" + e);
+        }
+    }
+
+    private void removeKeepOnOverlay() {
+        try {
+            if (keepOnWm != null && keepOnView != null) keepOnWm.removeView(keepOnView);
+        } catch (Exception ignored) {}
+        keepOnView = null; keepOnWm = null;
+    }
+
     private void startForegroundCompat() {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         String ch = CH;
@@ -394,6 +430,7 @@ public class CaptureService extends Service {
     }
 
     @Override public void onDestroy() {
+        removeKeepOnOverlay();
         running = false;
         try { if (dmgr != null && dispListener != null) dmgr.unregisterDisplayListener(dispListener); } catch (Exception ignored) {}
         try { if (vd != null) vd.release(); } catch (Exception ignored) {}
