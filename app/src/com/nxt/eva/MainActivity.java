@@ -75,7 +75,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v17.0 启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v17.1 启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -332,7 +332,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：17.0\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：17.1\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -820,20 +820,39 @@ public class MainActivity extends Activity implements BleLink.Listener {
         ble.inspectDevice(dev[1], report -> runOnUiThread(() -> tv.setText(report)));
     }
 
+        private int curTab = 0;
+
+    // ---------------- 新版「点晴仪表」式首页：底部 5 tab（车辆/电池/骑行/云端/我的） ----------------
+
     private void showDash() {
         root.removeAllViews();
         root.setBackground(Ui.pageBg(this));
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+
         ScrollView page = new ScrollView(this);
         page.setFillViewport(true);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(0, 0, 0, dp(24));
+        content.setPadding(0, 0, 0, dp(12));
 
-        // 顶栏
+        if (curTab == 0) buildHomeTab(content);
+        else if (curTab == 1) buildBatteryTab(content);
+        else if (curTab == 2) buildRideTab(content);
+        else if (curTab == 3) buildCloudTab(content);
+        else buildMeTab(content);
+
+        page.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        outer.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        outer.addView(buildTabBar());
+        root.addView(outer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private LinearLayout dashHeader() {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(20), dp(14), dp(20), dp(6));
+        header.setPadding(dp(20), dp(14), dp(20), dp(4));
         LinearLayout hLeft = new LinearLayout(this);
         hLeft.setOrientation(LinearLayout.VERTICAL);
         TextView hTag = Ui.mono(this, "NXT SPEED · LIGHT UI", 10, Ui.ACCENT, true);
@@ -844,112 +863,239 @@ public class MainActivity extends Activity implements BleLink.Listener {
         header.addView(hLeft, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         statusView = Ui.chip(this, "未连接", Ui.AMBER, Ui.AMBER);
         header.addView(statusView);
-        content.addView(header);
+        return header;
+    }
 
-        // 仪表卡片
+    private View buildTabBar() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(14), dp(4), dp(14), dp(10));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackground(Ui.round(this, Color.parseColor("#CCFFFFFF"), Ui.STROKE, 22, 1.2f));
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        String[] names = {"车辆", "电池", "骑行", "云端", "我的"};
+        for (int i = 0; i < names.length; i++) {
+            final int idx = i;
+            TextView tv = new TextView(this);
+            tv.setText(names[i]);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            tv.setGravity(android.view.Gravity.CENTER);
+            tv.setPadding(0, dp(10), 0, dp(10));
+            tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            if (idx == curTab) {
+                tv.setTextColor(Color.WHITE);
+                tv.setBackground(Ui.round(this, Ui.ACCENT, 0, 18, 0f));
+            } else {
+                tv.setTextColor(Ui.MUTED);
+            }
+            tv.setOnClickListener(v -> { curTab = idx; showDash(); });
+            bar.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        wrap.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return wrap;
+    }
+
+    private Button castCard(String title, String sub, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(title + "\n" + sub);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setTextColor(Ui.TEXT);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setLineSpacing(dp(3), 1f);
+        b.setMinHeight(dp(78));
+        b.setMinimumHeight(dp(78));
+        b.setPadding(dp(4), dp(10), dp(4), dp(10));
+        b.setStateListAnimator(null);
+        b.setBackground(Ui.pressable(Ui.round(this, Color.parseColor("#D9FFFFFF"), Ui.STROKE, 20, 1.4f), Color.parseColor("#332E4A6C")));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private void kv(LinearLayout box, String k, String v) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(5), 0, dp(5));
+        row.addView(Ui.text(this, k, 13, Ui.MUTED, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(Ui.speedText(this, v, 21, Ui.TEXT));
+        box.addView(row);
+    }
+
+    private void buildHomeTab(LinearLayout content) {
+        content.addView(dashHeader());
+
+        int soc = liveSocV;
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.HORIZONTAL);
+        hero.setGravity(android.view.Gravity.BOTTOM);
+        hero.setPadding(dp(22), dp(4), dp(22), 0);
+        hero.addView(Ui.speedText(this, soc >= 0 ? String.valueOf(soc) : "--", 68, Ui.TEXT));
+        TextView pct = Ui.text(this, "%", 22, Ui.MUTED, true);
+        pct.setPadding(dp(2), 0, dp(14), dp(8));
+        hero.addView(pct);
+        TextView odo = Ui.text(this, liveMilV >= 0 ? "ODO " + liveMilV + " km" : "ODO -- km", 14, Ui.MUTED, false);
+        odo.setPadding(0, 0, 0, dp(10));
+        hero.addView(odo);
+        content.addView(hero, Ui.ml(this, 0, dp(2), 0, 0));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackground(Ui.round(this, Color.parseColor("#33FFFFFF"), 0, 8, 0f));
+        float sf = soc < 0 ? 0.02f : Math.max(0.02f, Math.min(1f, soc / 100f));
+        View fg = new View(this);
+        fg.setBackground(Ui.round(this, Ui.ACCENT, 0, 8, 0f));
+        bar.addView(fg, new LinearLayout.LayoutParams(0, dp(8), sf));
+        View rest = new View(this);
+        bar.addView(rest, new LinearLayout.LayoutParams(0, dp(8), 1.02f - sf));
+        content.addView(bar, Ui.ml(this, dp(22), dp(6), dp(22), dp(8)));
+
+        TextView st = Ui.text(this, "● 蓝牙连接状态见右上   ·   速度源：" + (gpsMode ? "GPS" : "车机表显")
+                + "   ·   电压 " + (liveVoltV > 0 ? String.format(java.util.Locale.US, "%.1f", liveVoltV) + "V" : "--"), 12, Ui.MUTED, false);
+        content.addView(st, Ui.ml(this, dp(22), 0, dp(22), dp(8)));
+
+        // 三张投屏卡
+        LinearLayout cards = new LinearLayout(this);
+        cards.setOrientation(LinearLayout.HORIZONTAL);
+        cards.setPadding(dp(16), dp(4), dp(16), 0);
+        cards.addView(castCard("仪表投屏", "EVA 实时", v -> ble.startEvaCompatTest()), Ui.row1(this, 0));
+        cards.addView(castCard("镜像投屏", "手机画面", v -> toggleScreenMirror()), Ui.row1(this, dp(8)));
+        cards.addView(castCard("自定义图", "相册选图", v -> pickCustomImage()), Ui.row1(this, dp(8)));
+        content.addView(cards);
+
+        // 快捷操作
+        LinearLayout rowA = new LinearLayout(this);
+        rowA.setOrientation(LinearLayout.HORIZONTAL);
+        Button cbtn = Ui.button(this, "⚡ 连接", Ui.GREEN, true);
+        cbtn.setOnClickListener(v -> ensurePermsThenConnect());
+        rowA.addView(cbtn, Ui.row1(this, 0));
+        Button dbtn = Ui.button(this, "断开", Ui.RED, false);
+        dbtn.setOnClickListener(v -> { ble.stop(); evaState("未连接"); });
+        rowA.addView(dbtn, Ui.row1(this, dp(8)));
+        Button rbtn = Ui.button(this, "读一次", Ui.MUTED, false);
+        rbtn.setOnClickListener(v -> ble.requestReadCodes("40004D40010941000810000010000610000710000C"));
+        rowA.addView(rbtn, Ui.row1(this, dp(8)));
+        content.addView(rowA, Ui.ml(this, dp(16), dp(10), dp(16), 0));
+
+        LinearLayout rowB = new LinearLayout(this);
+        rowB.setOrientation(LinearLayout.HORIZONTAL);
+        Button bgLiveBtn = Ui.button(this, "🎨 实时数据投屏", Ui.AMBER, true);
+        bgLiveBtn.setOnClickListener(v -> startBgLiveDefault());
+        rowB.addView(bgLiveBtn, Ui.row1(this, 0));
+        Button bgPickBtn = Ui.button(this, "🖼 更换背景图", Ui.CYAN, false);
+        bgPickBtn.setOnClickListener(v -> pickBgImage());
+        rowB.addView(bgPickBtn, Ui.row1(this, dp(8)));
+        content.addView(rowB, Ui.ml(this, dp(16), dp(8), dp(16), 0));
+
+        LinearLayout rowC = new LinearLayout(this);
+        rowC.setOrientation(LinearLayout.HORIZONTAL);
+        Button evaStatic = Ui.button(this, "EVA 投屏(静态)", Ui.GREEN, false);
+        evaStatic.setOnClickListener(v -> ble.startEvaTest());
+        rowC.addView(evaStatic, Ui.row1(this, 0));
+        Button adjustBtn = Ui.button(this, "🎛 画面调节", Ui.CYAN, false);
+        adjustBtn.setOnClickListener(v -> showMirrorAdjustDialog());
+        rowC.addView(adjustBtn, Ui.row1(this, dp(8)));
+        content.addView(rowC, Ui.ml(this, dp(16), dp(8), dp(16), 0));
+
+        Button exitCastBtn = Ui.button(this, "⏏ 退出投屏（恢复原厂仪表界面）", Ui.AMBER, false);
+        exitCastBtn.setOnClickListener(v -> ble.exitProjection());
+        content.addView(exitCastBtn, Ui.ml(this, dp(16), dp(8), dp(16), 0));
+
+        TextView mirrorTip = Ui.text(this, "💡 手机投屏可配合其他 App：点投屏后切到任意 App（如 CarLife 车机端 / Jovi InCar / 导航），画面会继续投到仪表；触控在手机屏幕上操作。", 10, Ui.DIM, false);
+        content.addView(mirrorTip, Ui.ml(this, dp(18), dp(8), dp(18), 0));
+        TextView safeTip = Ui.text(this, "⚠ 投屏时若仪表出现重启、黑屏或卡死：请立即关闭蓝牙并退出本软件，稍等片刻再重试。使用风险自负（后果自负）。", 10, Ui.AMBER, false);
+        content.addView(safeTip, Ui.ml(this, dp(18), dp(4), dp(18), 0));
+    }
+
+    private void evaState(String s) {
+        if (statusView != null) statusView.setText(s);
+    }
+
+    private void buildBatteryTab(LinearLayout content) {
+        content.addView(dashHeader());
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.section(this, "BATTERY · 实时数据"));
+        kv(card, "SOC 电量", liveSocV >= 0 ? liveSocV + "%" : "--");
+        kv(card, "电压（估）", liveVoltV > 0 ? String.format(java.util.Locale.US, "%.1f V", liveVoltV) : "--");
+        kv(card, "电流", liveCurV >= 0 ? liveCurV + " A" : "--");
+        kv(card, "里程 ODO", liveMilV >= 0 ? liveMilV + " km" : "--");
+        kv(card, "车速", liveSpeedV + " km/h");
+        kv(card, "速度源", gpsMode ? "GPS" : "车机表显");
+        content.addView(card, Ui.ml(this, dp(16), dp(6), dp(16), 0));
+        Button rbtn = Ui.button(this, "读一次车况数据", Ui.CYAN, false);
+        rbtn.setOnClickListener(v -> ble.requestReadCodes("40004D40010941000810000010000610000710000C"));
+        content.addView(rbtn, Ui.ml(this, dp(16), dp(10), dp(16), 0));
+    }
+
+    private void buildRideTab(LinearLayout content) {
+        content.addView(dashHeader());
         LinearLayout dashCard = Ui.card(this);
         dashCard.setPadding(dp(4), dp(4), dp(4), dp(4));
         eva = new EvaView(this);
         dashCard.addView(eva, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(296)));
         content.addView(dashCard, Ui.ml(this, dp(16), dp(6), dp(16), 0));
 
-        // 主操作
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        Button cbtn = Ui.button(this, "⚡ 连接", Ui.GREEN, true);
-        cbtn.setOnClickListener(v -> ensurePermsThenConnect());
-        row.addView(cbtn, Ui.row1(this, 0));
-        Button dbtn = Ui.button(this, "断开", Ui.RED, false);
-        dbtn.setOnClickListener(v -> { ble.stop(); eva.setState("未连接", false); });
-        row.addView(dbtn, Ui.row1(this, dp(10)));
-        Button rbtn = Ui.button(this, "读一次", Ui.MUTED, false);
-        rbtn.setOnClickListener(v -> ble.requestReadCodes("40004D40010941000810000010000610000710000C"));
-        row.addView(rbtn, Ui.row1(this, dp(10)));
-        content.addView(row, Ui.ml(this, dp(16), dp(12), dp(16), 0));
-
-        // 投屏
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        Button evaLive = Ui.button(this, "★ EVA 实时投屏", Ui.GREEN, true);
-        evaLive.setOnClickListener(v -> ble.startEvaCompatTest());
-        row2.addView(evaLive, Ui.row1(this, 0));
-        Button evaBtn = Ui.button(this, "EVA 投屏(静态)", Ui.GREEN, false);
-        evaBtn.setOnClickListener(v -> ble.startEvaTest());
-        row2.addView(evaBtn, Ui.row1(this, dp(10)));
-        content.addView(row2, Ui.ml(this, dp(16), dp(10), dp(16), 0));
-
-        LinearLayout bgRow = new LinearLayout(this);
-        bgRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button bgLiveBtn = Ui.button(this, "🎨 实时数据投屏", Ui.AMBER, true);
-        bgLiveBtn.setOnClickListener(v -> startBgLiveDefault());
-        bgRow.addView(bgLiveBtn, Ui.row1(this, 0));
-        Button bgPickBtn = Ui.button(this, "🖼 更换背景图", Ui.CYAN, false);
-        bgPickBtn.setOnClickListener(v -> pickBgImage());
-        bgRow.addView(bgPickBtn, Ui.row1(this, dp(10)));
-        content.addView(bgRow, Ui.ml(this, dp(16), dp(10), dp(16), 0));
-
-        LinearLayout row3 = new LinearLayout(this);
-        row3.setOrientation(LinearLayout.HORIZONTAL);
-        Button mirrorBtn = Ui.button(this, "📱 手机投屏到仪表", Ui.PINK, true);
-        mirrorBtn.setOnClickListener(v -> toggleScreenMirror());
-        row3.addView(mirrorBtn, Ui.row1(this, 0));
-        Button adjustBtn = Ui.button(this, "🎛 画面调节", Ui.CYAN, false);
-        adjustBtn.setOnClickListener(v -> showMirrorAdjustDialog());
-        row3.addView(adjustBtn, Ui.row1(this, dp(10)));
-        content.addView(row3, Ui.ml(this, dp(16), dp(10), dp(16), 0));
-
-        Button customImgBtn = Ui.button(this, "🖼 自定义图片投屏（从相册选图）", Ui.PURPLE, false);
-        customImgBtn.setOnClickListener(v -> pickCustomImage());
-        content.addView(customImgBtn, Ui.ml(this, dp(16), dp(10), dp(16), 0));
-
-        Button exitCastBtn = Ui.button(this, "⏏ 退出投屏（恢复原厂仪表界面）", Ui.AMBER, false);
-        exitCastBtn.setOnClickListener(v -> ble.exitProjection());
-        content.addView(exitCastBtn, Ui.ml(this, dp(16), dp(10), dp(16), 0));
-
-
-        TextView safeTip = Ui.text(this, "⚠ 投屏时若仪表出现重启、黑屏或卡死：请立即关闭蓝牙并退出本软件，稍等片刻再重试。使用风险自负（后果自负）。", 10, Ui.AMBER, false);
-        content.addView(safeTip, Ui.ml(this, dp(18), dp(8), dp(18), 0));
-
-        TextView mirrorTip = Ui.text(this, "💡 手机投屏可配合其他 App：点投屏后切到任意 App（如 CarLife 车机端 / Jovi InCar / 导航），画面会继续投到仪表；触控在手机屏幕上操作。若切走后屏幕自动熄灭，请在系统里允许本 App「显示在其他应用上层」。", 10, Ui.DIM, false);
-        content.addView(mirrorTip, Ui.ml(this, dp(18), dp(6), dp(18), 0));
-
-
         speedBtn = Ui.button(this, "速度源：车机表显（点切 GPS）", Ui.GREEN, false);
         speedBtn.setOnClickListener(v -> toggleSpeedSource());
         content.addView(speedBtn, Ui.ml(this, dp(16), dp(10), dp(16), 0));
 
-        // 高级设置（折叠）
-        final LinearLayout adv = new LinearLayout(this);
-        adv.setOrientation(LinearLayout.VERTICAL);
-        adv.setVisibility(View.GONE);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button evaLive = Ui.button(this, "★ EVA 实时投屏", Ui.GREEN, true);
+        evaLive.setOnClickListener(v -> ble.startEvaCompatTest());
+        row.addView(evaLive, Ui.row1(this, 0));
+        Button evaBtn = Ui.button(this, "EVA 投屏(静态)", Ui.GREEN, false);
+        evaBtn.setOnClickListener(v -> ble.startEvaTest());
+        row.addView(evaBtn, Ui.row1(this, dp(8)));
+        content.addView(row, Ui.ml(this, dp(16), dp(8), dp(16), 0));
 
-        LinearLayout advB = new LinearLayout(this);
-        advB.setOrientation(LinearLayout.HORIZONTAL);
-        Button manual = Ui.button(this, "手动 BLE 密码", Ui.MUTED, false);
-        manual.setOnClickListener(v -> showManualBleDialog());
-        advB.addView(manual, Ui.row1(this, 0));
-        Button unbind = Ui.button(this, "退出登录", Ui.MUTED, false);
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        Button mirrorBtn = Ui.button(this, "📱 手机投屏到仪表", Ui.PINK, true);
+        mirrorBtn.setOnClickListener(v -> toggleScreenMirror());
+        row2.addView(mirrorBtn, Ui.row1(this, 0));
+        Button adjustBtn = Ui.button(this, "🎛 画面调节", Ui.CYAN, false);
+        adjustBtn.setOnClickListener(v -> showMirrorAdjustDialog());
+        row2.addView(adjustBtn, Ui.row1(this, dp(8)));
+        content.addView(row2, Ui.ml(this, dp(16), dp(8), dp(16), 0));
+    }
+
+    private void buildCloudTab(LinearLayout content) {
+        content.addView(dashHeader());
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.section(this, "CLOUD · 账号 / 车辆"));
+        kv(card, "车辆", prefs.getString("bleName", "?"));
+        kv(card, "BLE MAC", prefs.getString("bleMac", "?"));
+        kv(card, "登录", "已登录（本机缓存）");
+        content.addView(card, Ui.ml(this, dp(16), dp(6), dp(16), 0));
+
+        Button unbind = Ui.button(this, "退出登录（清除本机车辆与登录信息）", Ui.RED, false);
         unbind.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage("要清除本机保存的车辆与登录信息吗？（下次需要重新登录）")
-                .setPositiveButton("清除", (d, w) -> {
-                    prefs.edit().clear().apply();
-                    ble.stop();
-                    showLogin();
-                })
+                .setPositiveButton("清除", (d, w) -> { prefs.edit().clear().apply(); ble.stop(); showLogin(); })
                 .setNegativeButton("取消", null).show());
-        advB.addView(unbind, Ui.row1(this, dp(10)));
-        adv.addView(advB, Ui.ml(this, 0, dp(8), 0, 0));
+        content.addView(unbind, Ui.ml(this, dp(16), dp(10), dp(16), 0));
 
-        Button advToggle = Ui.button(this, "高级设置  ▾", Ui.MUTED, false);
-        advToggle.setOnClickListener(v -> adv.setVisibility(adv.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
-        content.addView(advToggle, Ui.ml(this, dp(16), dp(12), dp(16), 0));
-        content.addView(adv, Ui.ml(this, dp(16), dp(4), dp(16), 0));
+        Button manual = Ui.button(this, "手动 BLE 密码", Ui.MUTED, false);
+        manual.setOnClickListener(v -> showManualBleDialog());
+        content.addView(manual, Ui.ml(this, dp(16), dp(8), dp(16), 0));
+    }
 
+    private void buildMeTab(LinearLayout content) {
+        content.addView(dashHeader());
         Button aiBtn = Ui.button(this, "🤖 AI 助手（ChatGPT）", Ui.GREEN, false);
         aiBtn.setOnClickListener(v -> showAiDialog());
-        content.addView(aiBtn, Ui.ml(this, dp(16), dp(12), dp(16), 0));
+        content.addView(aiBtn, Ui.ml(this, dp(16), dp(8), dp(16), 0));
 
-        // 运行日志（默认折叠）
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.section(this, "ABOUT"));
+        kv(card, "应用", "手机仪表 v17.1");
+        kv(card, "协议", "BLE 20 / BLE 21（新世代）");
+        kv(card, "主题", "点晴亮色 · 浅色玻璃风");
+        content.addView(card, Ui.ml(this, dp(16), dp(10), dp(16), 0));
+
         LinearLayout logCard = Ui.card(this);
         logCard.setPadding(dp(12), dp(10), dp(12), dp(10));
         LinearLayout logHead = new LinearLayout(this);
@@ -973,8 +1119,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
         logHead.addView(logToggle);
         Button copy = Ui.button(this, "复制", Ui.AMBER, false);
         copy.setOnClickListener(v -> {
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("niu-log", logBuf.toString()));
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("niu-log", logBuf.toString()));
             toast("日志已复制");
         });
         logHead.addView(copy);
@@ -984,16 +1130,9 @@ public class MainActivity extends Activity implements BleLink.Listener {
         logCard.addView(logHead, Ui.ml(this, 0, 0, 0, dp(4)));
         logCard.addView(logSv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(140)));
         content.addView(logCard, Ui.ml(this, dp(16), dp(10), dp(16), dp(6)));
-
-        appendLog("手机仪表 就绪。车辆：" + prefs.getString("bleName", "?") + " / " + prefs.getString("bleMac", "?"));
-        appendLog("点「连接」开始：扫描 → 连接 → 握手 → 读数据");
-        page.addView(content);
-        root.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    // ------------------------------------------------------------------ 权限
-
-    private void ensurePermsThenConnect() {
+private void ensurePermsThenConnect() {
         List<String> need = new ArrayList<String>();
         if (Build.VERSION.SDK_INT >= 31) {
             addIfMissing(need, Manifest.permission.BLUETOOTH_SCAN);
@@ -1035,8 +1174,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (gpsMode) {
             gpsMode = false;
             stopGps();
-            if (bleSpeed >= 0) eva.setSpeed(bleSpeed);
-            eva.setSpeedSource("BLE");
+            if (eva != null) { if (bleSpeed >= 0) eva.setSpeed(bleSpeed); eva.setSpeedSource("BLE"); }
             if (speedBtn != null) speedBtn.setText("速度源：车机表显（点切 GPS）");
             toast("速度源：车机表显");
             appendLog("速度源切换 → 车机表显(BLE)");
@@ -1076,8 +1214,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                     gpsKmh = kmh;
                     gpsAt = now;
                     if (gpsMode) {
-                        eva.setSpeed(Math.round(kmh));
-                        eva.setSpeedSource("GPS");
+                        if (eva != null) { eva.setSpeed(Math.round(kmh)); eva.setSpeedSource("GPS"); }
                     }
                 }
                 @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) {}
@@ -1130,7 +1267,6 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     @Override public void onField(LinkedHashMap<String, String> fields) {
-        if (eva == null) return;
         if (statusView != null) statusView.setText("已连接 · 实时数据更新中");
         for (String k : fields.keySet()) {
             String v = fields.get(k);
@@ -1139,25 +1275,23 @@ public class MainActivity extends Activity implements BleLink.Listener {
                     bleSpeed = (int) Double.parseDouble(v);
                     liveSpeedV = bleSpeed;
                     if (!gpsMode || gpsKmh < 0 || System.currentTimeMillis() - gpsAt > 4000) {
-                        eva.setSpeed(bleSpeed);
-                        eva.setSpeedSource("BLE");
+                        if (eva != null) { eva.setSpeed(bleSpeed); eva.setSpeedSource("BLE"); }
                     }
                 }
                 else if (k.equals("db_bat_soc") || k.equals("bms_soc_rt")) {
                     int socV = (int) Double.parseDouble(v);
-                    eva.setSoc(socV);
-                    eva.setVoltageEstimate(socV);
+                    if (eva != null) { eva.setSoc(socV); eva.setVoltageEstimate(socV); }
                     liveSocV = socV;
                     liveVoltV = 63.0 + 19.0 * Math.min(100, Math.max(0, socV)) / 100.0;
                 }
                 else if (k.equals("db_mileage")) {
                     long mv = (long) Double.parseDouble(v);
-                    eva.setMileage(mv);
+                    if (eva != null) eva.setMileage(mv);
                     liveMilV = mv;
                 }
                 else if (k.equals("bms_c_cur_rt")) {
                     int cv = (int) Double.parseDouble(v);
-                    eva.setCurrent(cv);
+                    if (eva != null) eva.setCurrent(cv);
                     liveCurV = cv;
                 }
             } catch (Exception ignored) {}
