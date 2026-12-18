@@ -75,7 +75,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v17.2 启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v18.0 启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -332,7 +332,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：17.2\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：18.0\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -1084,15 +1084,47 @@ public class MainActivity extends Activity implements BleLink.Listener {
         content.addView(manual, Ui.ml(this, dp(16), dp(8), dp(16), 0));
     }
 
+    /** 加载原版「点晴仪表」主题演示包（WebView，视觉 1:1 还原） */
+    private void showWebUi() {
+        root.removeAllViews();
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackground(Ui.pageBg(this));
+        LinearLayout topbar = new LinearLayout(this);
+        topbar.setOrientation(LinearLayout.HORIZONTAL);
+        topbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        topbar.setPadding(dp(14), dp(10), dp(14), dp(6));
+        Button back = Ui.button(this, "← 返回", Ui.ACCENT, false);
+        back.setOnClickListener(v -> { curTab = 4; showDash(); });
+        topbar.addView(back, new LinearLayout.LayoutParams(dp(92), ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView tv = Ui.text(this, "点晴界面 · 原版主题演示包（按钮为演示）", 12, Ui.MUTED, false);
+        tv.setPadding(dp(10), 0, 0, 0);
+        topbar.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        outer.addView(topbar);
+        android.webkit.WebView wv = new android.webkit.WebView(this);
+        android.webkit.WebSettings ws = wv.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setAllowFileAccess(true);
+        wv.setBackgroundColor(Color.parseColor("#DCE8F5"));
+        outer.addView(wv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(outer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        wv.loadUrl("file:///android_asset/theme/index.html");
+    }
+
     private void buildMeTab(LinearLayout content) {
         content.addView(dashHeader());
+        Button webBtn = Ui.button(this, "🎨 点晴界面（原版主题演示）", Ui.PURPLE, false);
+        webBtn.setOnClickListener(v -> showWebUi());
+        content.addView(webBtn, Ui.ml(this, dp(16), dp(8), dp(16), 0));
+
         Button aiBtn = Ui.button(this, "🤖 AI 助手（ChatGPT）", Ui.GREEN, false);
         aiBtn.setOnClickListener(v -> showAiDialog());
         content.addView(aiBtn, Ui.ml(this, dp(16), dp(8), dp(16), 0));
 
         LinearLayout card = Ui.card(this);
         card.addView(Ui.section(this, "ABOUT"));
-        kv(card, "应用", "手机仪表 v17.2");
+        kv(card, "应用", "手机仪表 v18.0");
         kv(card, "协议", "BLE 20 / BLE 21（新世代）");
         kv(card, "主题", "点晴亮色 · 浅色玻璃风");
         content.addView(card, Ui.ml(this, dp(16), dp(10), dp(16), 0));

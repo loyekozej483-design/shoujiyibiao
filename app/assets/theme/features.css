@@ -1,0 +1,159 @@
+/* 点晴仪表 · 网页版新增功能样式（分部件涂装 / 自定义主题 / 漫画风 / 双轮）
+   仅在本文件内追加；不修改 light.css。需在 light.css 之后加载。 */
+
+/* ————— 入口按钮 ————— */
+.stage-paint{position:absolute;top:8px;right:66px;z-index:6;display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:999px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.95);box-shadow:0 6px 16px rgba(44,74,118,.10),inset 0 1px 0 #fff;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:11.5px;font-weight:700;letter-spacing:.01em;color:var(--ink);touch-action:manipulation}
+.stage-paint svg{width:15px;height:15px}
+.stage-paint:active{transform:scale(.95)}
+body.mode-360 .stage-paint{display:none!important}
+.paint-dot{position:absolute;bottom:4px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent,#2e4a6c);pointer-events:none}
+.theme-dot{background:var(--accent,#2e4a6c)}
+
+/* ————— 自定义主题背景 / 光效 ————— */
+.wall-image{position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat;opacity:0;transition:opacity .6s ease;pointer-events:none}
+body.has-wall-image .wall-image{opacity:.9}
+body[data-wall="custom"] .wall{background:linear-gradient(180deg,var(--ct-top,#f7d9e7) 0%,var(--ct-bottom,#dbe7fb) 100%)}
+body[data-wall="custom"] .wall-glow{background:
+  radial-gradient(40% 32% at 80% 12%,rgba(255,255,255,.82),transparent 72%),
+  radial-gradient(50% 40% at 20% 22%,rgba(255,255,255,.42),transparent 74%),
+  radial-gradient(58% 48% at 52% 56%,var(--ct-glow,#ffd0e6),transparent 72%)}
+body[data-wall="custom"] .wall-clouds{opacity:.66}
+body[data-wall="custom"] .wall-image{filter:saturate(.96) brightness(.96)}
+body[data-orn="petal"] .orn.petal{animation:petalFall var(--dur,14s) linear infinite;animation-delay:var(--delay,0s)}
+body[data-orn="star"] .orn.star,body[data-orn="aurora"] .orn.star{animation:starTwinkle var(--dur,4s) ease-in-out infinite;animation-delay:var(--delay,0s)}
+body[data-orn="aurora"] .wall::after{opacity:1;animation:auroraShift 15s ease-in-out infinite alternate}
+body[data-ui="dark"].has-wall-image .wall-image{filter:brightness(.64) saturate(.92)}
+body[data-ui="dark"] .wall-glow{opacity:.28}
+body[data-ui="dark"] .wall-clouds{opacity:.24}
+
+/* ————— 涂装 / 主题面板 ————— */
+.feature-mask{z-index:70}
+.feature-sheet{z-index:71;max-height:88vh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.feature-sheet::-webkit-scrollbar{width:0}
+.paint-tip,.theme-tip{margin:10px 0 0;font-size:11.5px;line-height:1.55;color:var(--ink-soft)}
+.paint-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.paint-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:16px;background:rgba(232,238,246,.62)}
+.paint-meta{display:flex;flex-direction:column;gap:3px;min-width:0}
+.paint-meta b{font-size:13px;font-weight:600}
+.paint-meta small{font-size:10.5px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.paint-actions{display:flex;align-items:center;gap:7px;flex:none}
+.paint-swatch{position:relative;display:inline-block;width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 3px 10px rgba(30,48,76,.18),0 0 0 1px rgba(27,40,56,.10);cursor:pointer;overflow:hidden}
+.paint-swatch input{position:absolute;inset:-8px;width:46px;height:46px;padding:0;border:0;opacity:0;cursor:pointer}
+.paint-swatch span{display:block;width:100%;height:100%;border-radius:50%}
+.paint-reset{font-size:10.5px;color:var(--ink-soft);padding:5px 7px;border-radius:9px;background:rgba(255,255,255,.55)}
+.paint-reset:active{transform:scale(.95)}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:11px 13px;border-radius:16px;background:rgba(232,238,246,.62)}
+.switch-row b{display:block;font-size:12.5px;font-weight:600}
+.switch-row small{display:block;margin-top:2px;font-size:10.5px;line-height:1.4;color:var(--ink-soft)}
+.switch{position:relative;width:44px;height:26px;border-radius:99px;background:rgba(30,48,76,.16);transition:background .2s ease;flex:none}
+.switch i{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(20,35,60,.2);transition:transform .2s ease}
+.switch[aria-checked="true"]{background:var(--accent-ui,#1b2838)}
+.switch[aria-checked="true"] i{transform:translateX(18px)}
+.ghost-btn{width:100%;margin-top:12px;padding:11px 14px;border-radius:14px;font-size:12px;font-weight:600;color:var(--ink-soft);background:rgba(232,238,246,.55);border:1px solid rgba(27,40,56,.06)}
+.ghost-btn:active{transform:scale(.99)}
+
+.theme-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
+.theme-card{position:relative;text-align:left;border-radius:16px;padding:9px;background:rgba(232,238,246,.62);border:1.5px solid transparent;transition:border-color .2s ease,transform .15s ease}
+.theme-card:active{transform:scale(.98)}
+.theme-card.is-active{border-color:var(--ink)}
+.theme-preview{height:48px;border-radius:11px;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);background-size:cover;background-position:center}
+.theme-preview[data-preview="sky"]{background:linear-gradient(160deg,#c3d6eb,#eef5fc)}
+.theme-preview[data-preview="sakura"]{background:linear-gradient(160deg,#f0d6e6,#e3e8fb)}
+.theme-preview[data-preview="aurora"]{background:linear-gradient(160deg,#d2e4f1,#f5e7ef)}
+.theme-preview[data-preview="custom"]{background:linear-gradient(160deg,var(--ct-top,#f7d9e7),var(--ct-bottom,#dbe7fb))}
+.theme-preview::after{content:"";position:absolute;left:16%;top:18%;width:28%;height:28%;border-radius:50%;background:rgba(255,255,255,.55);filter:blur(4px)}
+.theme-card b{display:block;margin-top:8px;font-size:12.5px;font-weight:600}
+.theme-card small{display:block;margin-top:2px;font-size:10px;color:var(--ink-soft)}
+.theme-check{position:absolute;right:8px;top:8px;width:16px;height:16px;border-radius:50%;background:var(--accent-ui,#1b2838);color:var(--accent-ink,#fff);display:none;place-items:center;font-size:10px}
+.theme-card.is-active .theme-check{display:grid}
+.custom-panel{margin-top:13px;padding-top:12px;border-top:1px dashed rgba(27,40,56,.12)}
+.custom-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;margin-top:6px}
+.custom-row>label{font-size:12px;color:var(--ink-soft);flex:none}
+.color-input{width:34px;height:30px;padding:0;border:1px solid rgba(27,40,56,.12);border-radius:9px;background:transparent;cursor:pointer;overflow:hidden}
+.mini-seg{display:flex;gap:3px;padding:3px;border-radius:11px;background:rgba(232,238,246,.8)}
+.mini-seg button{padding:5px 9px;border-radius:8px;font-size:11px;color:var(--ink-soft);white-space:nowrap}
+.mini-seg button.is-active{background:#fff;color:var(--ink);box-shadow:0 2px 7px rgba(44,74,118,.10)}
+.file-actions{display:flex;align-items:center;gap:6px}
+.file-btn{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border-radius:9px;font-size:11px;font-weight:600;background:rgba(255,255,255,.65);color:var(--ink);cursor:pointer}
+.text-btn{padding:6px 8px;border-radius:9px;font-size:11px;color:var(--ink-soft)}
+.image-note{margin:6px 0 0;text-align:right;font-size:10.5px;color:var(--ink-soft)}
+.primary-btn{width:100%;margin-top:12px;padding:12px 14px;border-radius:14px;background:#1b2838;color:#fff;font-size:12.5px;font-weight:600;letter-spacing:.01em}
+.primary-btn:active{transform:scale(.99)}
+
+/* ————— 主题色应用到稳定页元素 ————— */
+.progress i{background:linear-gradient(90deg,var(--accent,#2e4a6c),var(--accent-deep,#172838))}
+.v-pill.is-on{background:var(--accent-ui,#233c5f);border-color:var(--accent-ui,#233c5f);color:var(--accent-ink,#fff)}
+.theme-card.is-active{border-color:var(--accent,#1b2838)}
+button:focus-visible{outline-color:var(--accent,#235696)}
+
+/* ————— 自定义主题：深色界面适配 ————— */
+body[data-ui="dark"]{
+  --ink:#f4f7fb;
+  --ink-soft:rgba(244,247,251,.76);
+  --faint:rgba(244,247,251,.46);
+  --line:rgba(255,255,255,.16);
+  --glass:rgba(255,255,255,.09);
+  --glass-strong:rgba(255,255,255,.13);
+  --shadow:0 12px 30px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.12);
+}
+body[data-ui="dark"] .icon-btn{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.16);box-shadow:0 10px 26px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.12)}
+body[data-ui="dark"] .tag{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.16);color:var(--ink-soft)}
+body[data-ui="dark"] .progress{background:rgba(255,255,255,.16);box-shadow:none}
+body[data-ui="dark"] .status-sep{background:rgba(255,255,255,.24)}
+body[data-ui="dark"] .notice{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);box-shadow:0 8px 22px rgba(0,0,0,.18)}
+body[data-ui="dark"] .notice-close:active{background:rgba(255,255,255,.08)}
+body[data-ui="dark"] .qcircle{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.18);box-shadow:0 10px 24px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.14)}
+body[data-ui="dark"] .slide{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);box-shadow:inset 0 1px 3px rgba(0,0,0,.25),0 8px 20px rgba(0,0,0,.16)}
+body[data-ui="dark"] .slide-chev{color:rgba(255,255,255,.30)}
+body[data-ui="dark"] .slide-handle{background:#fff;color:#1b2838}
+body[data-ui="dark"] .nav{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.16);box-shadow:0 12px 28px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.12)}
+body[data-ui="dark"] .nav-item.is-active{background:rgba(255,255,255,.14);color:var(--ink)}
+body[data-ui="dark"] .car-hint{color:rgba(240,246,255,.55)}
+body[data-ui="dark"] .stage-glow{opacity:.26}
+body[data-ui="dark"] .car-shadow{opacity:.45}
+body[data-ui="dark"] .spinner{border-color:rgba(255,255,255,.18);border-top-color:var(--ink)}
+body[data-ui="dark"] .loading{background:transparent}
+body[data-ui="dark"] .loading b{color:var(--ink)}
+body[data-ui="dark"] .badge{border-color:#141b28}
+body[data-ui="dark"] .stage-360,body[data-ui="dark"] .stage-paint{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.16);color:var(--ink);box-shadow:0 8px 20px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.12)}
+body[data-ui="dark"] .tire b{color:var(--ink)}
+body[data-ui="dark"] .tire span,body[data-ui="dark"] .tire small{color:var(--ink-soft)}
+body[data-ui="dark"] .tire em{color:var(--faint)}
+body[data-ui="dark"] .sheet{background:rgba(20,27,40,.97);color:#f4f7fb;border-top:1px solid rgba(255,255,255,.12);box-shadow:0 -18px 50px rgba(0,0,0,.45)}
+body[data-ui="dark"] .sheet-close{background:rgba(255,255,255,.10);color:rgba(244,247,251,.8)}
+body[data-ui="dark"] .sheet-row{background:rgba(255,255,255,.07)}
+body[data-ui="dark"] .sheet-row span,body[data-ui="dark"] .sheet-note,body[data-ui="dark"] .paint-tip,body[data-ui="dark"] .theme-tip{color:rgba(244,247,251,.62)}
+body[data-ui="dark"] .paint-row,body[data-ui="dark"] .switch-row{background:rgba(255,255,255,.07)}
+body[data-ui="dark"] .ghost-btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.10);color:rgba(244,247,251,.74)}
+body[data-ui="dark"] .mini-seg,body[data-ui="dark"] .theme-card{background:rgba(255,255,255,.07)}
+body[data-ui="dark"] .mini-seg button.is-active{background:rgba(255,255,255,.16);color:#fff;box-shadow:none}
+body[data-ui="dark"] .paint-reset,body[data-ui="dark"] .file-btn{background:rgba(255,255,255,.10);color:rgba(244,247,251,.86)}
+body[data-ui="dark"] .paint-swatch{border-color:rgba(255,255,255,.35);box-shadow:0 3px 10px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.08)}
+body[data-ui="dark"] .custom-panel{border-top-color:rgba(255,255,255,.14)}
+body[data-ui="dark"] .color-input{border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.06)}
+body[data-ui="dark"] .primary-btn{background:#f4f7fb;color:#17202c}
+body[data-ui="dark"] .sheet-mask{background:rgba(0,0,0,.5)}
+body[data-ui="dark"] .switch{background:rgba(255,255,255,.18)}
+body[data-ui="dark"] .theme-preview{box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
+body[data-ui="dark"] .toast{background:rgba(244,247,251,.94);color:#17202c}
+body[data-ui="dark"] .viewer .v-pill{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.18);color:var(--ink);box-shadow:0 8px 20px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.12)}
+body[data-ui="dark"] .viewer .v-pill.is-on{background:var(--accent-ui,#4c6a8f);border-color:var(--accent-ui,#4c6a8f);color:var(--accent-ink,#fff)}
+body[data-ui="dark"] .v-dock{background:rgba(18,26,40,.80);border-color:rgba(255,255,255,.14);box-shadow:0 14px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.10)}
+body[data-ui="dark"] .v-fn{color:var(--ink-soft)}
+body[data-ui="dark"] .v-fn svg{color:var(--ink)}
+body[data-ui="dark"] .v-fn.v-lock{color:var(--ink)}
+body[data-ui="dark"] .v-fn:active{background:rgba(255,255,255,.10)}
+body[data-ui="dark"] .v-title span{color:var(--ink-soft)}
+body[data-ui="dark"] .v-sep{background:rgba(255,255,255,.16)}
+body[data-ui="dark"] .theme-check{background:var(--accent-ui,#4c6a8f);color:var(--accent-ink,#fff)}
+body[data-ui="dark"] .mini-seg button{color:var(--ink-soft)}
+body[data-ui="dark"] .custom-row>label{color:var(--ink-soft)}
+body[data-ui="dark"] .image-note{color:var(--ink-soft)}
+
+/* ————— GPS 芯片在深色主题下保持一致 ————— */
+body[data-ui="dark"] .gps-chip{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.16);box-shadow:0 8px 20px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.12)}
+body[data-ui="dark"] .gps-chip .gps-txt b{color:var(--ink)}
+body[data-ui="dark"] .gps-chip .gps-txt small{color:var(--ink-soft)}
+body[data-ui="dark"] .gps-chip .gps-ico{color:#8fe9ff}
+body[data-ui="dark"] .gps-chip .gps-bars em{background:rgba(255,255,255,.20)}
+body[data-ui="dark"] .gps-chip .gps-bars.lvl-1 em:nth-child(1),body[data-ui="dark"] .gps-chip .gps-bars.lvl-2 em:nth-child(1),body[data-ui="dark"] .gps-chip .gps-bars.lvl-2 em:nth-child(2),body[data-ui="dark"] .gps-chip .gps-bars.lvl-3 em:nth-child(1),body[data-ui="dark"] .gps-chip .gps-bars.lvl-3 em:nth-child(2),body[data-ui="dark"] .gps-chip .gps-bars.lvl-3 em:nth-child(3),body[data-ui="dark"] .gps-chip .gps-bars.lvl-4 em{background:#7fe3c1}
