@@ -75,7 +75,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v17.1 启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v17.2 启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -332,7 +332,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：17.1\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：17.2\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -920,7 +920,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(5), 0, dp(5));
         row.addView(Ui.text(this, k, 13, Ui.MUTED, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(Ui.speedText(this, v, 21, Ui.TEXT));
+        row.addView(v.startsWith("--") ? Ui.text(this, v, 18, Ui.DIM, true) : Ui.speedText(this, v, 21, Ui.TEXT));
         box.addView(row);
     }
 
@@ -932,7 +932,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
         hero.setOrientation(LinearLayout.HORIZONTAL);
         hero.setGravity(android.view.Gravity.BOTTOM);
         hero.setPadding(dp(22), dp(4), dp(22), 0);
-        hero.addView(Ui.speedText(this, soc >= 0 ? String.valueOf(soc) : "--", 68, Ui.TEXT));
+        hero.addView(soc >= 0 ? Ui.speedText(this, String.valueOf(soc), 68, Ui.TEXT)
+                : Ui.text(this, "—", 46, Ui.DIM, true));
         TextView pct = Ui.text(this, "%", 22, Ui.MUTED, true);
         pct.setPadding(dp(2), 0, dp(14), dp(8));
         hero.addView(pct);
@@ -1091,7 +1092,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
         LinearLayout card = Ui.card(this);
         card.addView(Ui.section(this, "ABOUT"));
-        kv(card, "应用", "手机仪表 v17.1");
+        kv(card, "应用", "手机仪表 v17.2");
         kv(card, "协议", "BLE 20 / BLE 21（新世代）");
         kv(card, "主题", "点晴亮色 · 浅色玻璃风");
         content.addView(card, Ui.ml(this, dp(16), dp(10), dp(16), 0));
