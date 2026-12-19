@@ -42,8 +42,8 @@ $aaptArgs = @(
     '-I', $JAR,
     '--min-sdk-version', '26',
     '--target-sdk-version', '36',
-    '--version-code', '1621',
-    '--version-name', '16.2',
+    '--version-code', '1830',
+    '--version-name', '18.3',
     '--auto-add-overlay'
 )
 & "$BT\aapt2.exe" @aaptArgs

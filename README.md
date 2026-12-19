@@ -158,7 +158,7 @@ build_apk.ps1              # 一键构建脚本
 
 **使用本软件即表示你已理解并自行承担全部风险与后果（后果自负）。**
 
-## v16.2 · 蓝牙校验补丁（2026-12-20）
+## v18.3 · 暗色 EVA 主题 + 蓝牙校验（2026-12-20）
 
 - 绑定车辆后读取云端 `v5/scooter/detail/{sn}` 的投影能力（`featureDic`/`features`）：若 `wifi_navigation=true` 且 `bluetooth_pic_navigation=false` → 判为「仅 Wi-Fi 导航车型」，**禁止投屏**（首页红字提示 + 所有投屏入口弹窗拦截），防止别人的 Wi-Fi 仪表被蓝牙帧写黑屏
 - BLE 层只接受 BLE 20（daea51）/ BLE 21（daea52）服务，其它协议拒绝连接
