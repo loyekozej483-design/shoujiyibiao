@@ -197,6 +197,42 @@ public class Cloud {
         return c;
     }
 
+    /** 车型投影能力（官方 v5/scooter/detail/{sn} 的 featureDic / features） */
+    public java.util.Map<String, Boolean> projectionFlags(String sn) throws Exception {
+        java.util.Map<String, Boolean> out = new java.util.HashMap<String, Boolean>();
+        JSONObject data = call("GET", apiHost + "v5/scooter/detail/" + URLEncoder.encode(sn, "UTF-8"), null, token);
+        String[][] map = {
+                {"16", "cast_navigation"}, {"17", "wifi_navigation"}, {"18", "bluetooth_pic_navigation"},
+                {"52", "sup_conf_network"}, {"54", "p2p_navigation"}
+        };
+        try {
+            org.json.JSONObject fd = data.optJSONObject("featureDic");
+            if (fd != null) {
+                for (String[] kv : map) {
+                    org.json.JSONObject row = fd.optJSONObject(kv[0]);
+                    if (row == null) continue;
+                    String v = row.optString("isSupport", row.optString("is_support", ""));
+                    if (!v.isEmpty()) out.put(kv[1], "1".equals(v) || "true".equalsIgnoreCase(v));
+                }
+            }
+            org.json.JSONArray arr = data.optJSONArray("features");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject row = arr.optJSONObject(i);
+                    if (row == null) continue;
+                    String name = row.optString("featureName", row.optString("feature_name", ""));
+                    String ft = row.optString("featureType", row.optString("feature_type", ""));
+                    String key = null;
+                    for (String[] kv : map) { if (name.equals(kv[1]) || ft.equals(kv[0])) { key = kv[1]; break; } }
+                    if (key == null) continue;
+                    String v = row.optString("isSupport", row.optString("is_support", ""));
+                    if (!v.isEmpty()) out.put(key, "1".equals(v) || "true".equalsIgnoreCase(v));
+                }
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
     private static String first(JSONObject o, String... keys) {
         for (String k : keys) {
             String v = o.optString(k, "");

@@ -64,6 +64,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("niu", MODE_PRIVATE);
+        wifiOnlyVehicle = prefs.getBoolean("wifiOnly", false);
         MirrorCfg.load(this);
         ble = new BleLink(this, this);
         root = new LinearLayout(this);
@@ -75,7 +76,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v18.0 启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v18.2 启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -302,6 +303,14 @@ public class MainActivity extends Activity implements BleLink.Listener {
             final Cloud.Vehicle fv = v;
             runOnUiThread(() -> status.setText("选中 " + fv + "，取蓝牙凭据…"));
             Cloud.BleCred c = cloud.bleInfo(v.sn);
+            try {
+                java.util.Map<String, Boolean> pf = cloud.projectionFlags(v.sn);
+                boolean wifiNav = Boolean.TRUE.equals(pf.get("wifi_navigation"));
+                boolean blePic = Boolean.TRUE.equals(pf.get("bluetooth_pic_navigation"));
+                wifiOnlyVehicle = wifiNav && !blePic;
+                prefs.edit().putBoolean("wifiOnly", wifiOnlyVehicle).putString("projFlags", pf.toString()).apply();
+                appendLog("投影能力: " + pf + " → " + (wifiOnlyVehicle ? "仅 Wi-Fi 导航（蓝牙校验未通过，投屏已禁用）" : "蓝牙校验通过"));
+            } catch (Exception pe) { appendLog("投影能力读取失败（跳过校验）: " + pe.getMessage()); }
             if (c.password == null || c.password.length() != 16) {
                 throw new Cloud.NiuException("没取到有效 BLE 密码（长度 " + (c.password == null ? 0 : c.password.length()) + "）");
             }
@@ -332,7 +341,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：18.0\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：18.2\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -405,6 +414,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     /** 从相册选一张图 → 适配 345×255 → 投到仪表 */
     /** 实时数据投屏：直接用内置的默认背景图（那张头像照片） */
     private void startBgLiveDefault() {
+        if (!bleProtocolOk()) return;
         if (ble == null || !ble.isReady()) {
             toast("先连接车并完成握手，再开实时数据投屏");
             appendLog("⚠ 实时数据投屏需要先连接并握手");
@@ -427,6 +437,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     /** 实时数据投屏（自定义背景）：从相册选一张背景图 */
     private void pickBgImage() {
+        if (!bleProtocolOk()) return;
         if (ble == null || !ble.isReady()) {
             toast("先连接车并完成握手，再开实时数据投屏");
             appendLog("⚠ 实时数据投屏需要先连接并握手");
@@ -443,6 +454,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     private void pickCustomImage() {
+        if (!bleProtocolOk()) return;
         pickCustomImageInternal();
     }
 
@@ -463,6 +475,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
     private void toggleScreenMirror() {
+        if (!bleProtocolOk()) return;
         if (CaptureService.running) {
             CaptureService.stop(this);
             try { getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); } catch (Exception ignored) {}
@@ -550,6 +563,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     /** 画面调节对话框（实时生效） */
     private void showMirrorAdjustDialog() {
+        if (!bleProtocolOk()) return;
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(10), dp(18), dp(4));
@@ -821,6 +835,9 @@ public class MainActivity extends Activity implements BleLink.Listener {
     }
 
         private int curTab = 0;
+    private android.webkit.WebView webView;
+    private String lastState = "";
+    private boolean wifiOnlyVehicle;
 
     // ---------------- 新版「点晴仪表」式首页：底部 5 tab（车辆/电池/骑行/云端/我的） ----------------
 
@@ -924,6 +941,19 @@ public class MainActivity extends Activity implements BleLink.Listener {
         box.addView(row);
     }
 
+    /** 蓝牙校验：仅 Wi-Fi 导航车型（非蓝牙图片协议）禁止投屏，防黑屏 */
+    private boolean bleProtocolOk() {
+        if (!wifiOnlyVehicle) return true;
+        appendLog("⛔ 蓝牙校验未通过：此车仅支持 Wi-Fi 导航（非蓝牙图片协议），已阻止投屏");
+        new AlertDialog.Builder(this).setTitle("⛔ 蓝牙校验未通过")
+                .setMessage("此车仪表仅支持 Wi-Fi 导航投屏，不是蓝牙图片协议。\n为防仪表黑屏，已禁止投屏操作。")
+                .setPositiveButton("知道了", null).show();
+        return false;
+    }
+
+    private void startEvaLiveGated() { if (bleProtocolOk()) ble.startEvaCompatTest(); }
+    private void startEvaStaticGated() { if (bleProtocolOk()) ble.startEvaTest(); }
+
     private void buildHomeTab(LinearLayout content) {
         content.addView(dashHeader());
 
@@ -956,12 +986,16 @@ public class MainActivity extends Activity implements BleLink.Listener {
         TextView st = Ui.text(this, "● 蓝牙连接状态见右上   ·   速度源：" + (gpsMode ? "GPS" : "车机表显")
                 + "   ·   电压 " + (liveVoltV > 0 ? String.format(java.util.Locale.US, "%.1f", liveVoltV) + "V" : "--"), 12, Ui.MUTED, false);
         content.addView(st, Ui.ml(this, dp(22), 0, dp(22), dp(8)));
+        if (wifiOnlyVehicle) {
+            TextView warn = Ui.text(this, "⛔ 蓝牙校验未通过：此车型仅支持 Wi-Fi 导航，非蓝牙图片协议 —— 已禁用投屏（防黑屏）", 12, Ui.RED, true);
+            content.addView(warn, Ui.ml(this, dp(18), 0, dp(18), dp(6)));
+        }
 
         // 三张投屏卡
         LinearLayout cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.HORIZONTAL);
         cards.setPadding(dp(16), dp(4), dp(16), 0);
-        cards.addView(castCard("仪表投屏", "EVA 实时", v -> ble.startEvaCompatTest()), Ui.row1(this, 0));
+        cards.addView(castCard("仪表投屏", "EVA 实时", v -> startEvaLiveGated()), Ui.row1(this, 0));
         cards.addView(castCard("镜像投屏", "手机画面", v -> toggleScreenMirror()), Ui.row1(this, dp(8)));
         cards.addView(castCard("自定义图", "相册选图", v -> pickCustomImage()), Ui.row1(this, dp(8)));
         content.addView(cards);
@@ -993,7 +1027,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         LinearLayout rowC = new LinearLayout(this);
         rowC.setOrientation(LinearLayout.HORIZONTAL);
         Button evaStatic = Ui.button(this, "EVA 投屏(静态)", Ui.GREEN, false);
-        evaStatic.setOnClickListener(v -> ble.startEvaTest());
+        evaStatic.setOnClickListener(v -> startEvaStaticGated());
         rowC.addView(evaStatic, Ui.row1(this, 0));
         Button adjustBtn = Ui.button(this, "🎛 画面调节", Ui.CYAN, false);
         adjustBtn.setOnClickListener(v -> showMirrorAdjustDialog());
@@ -1045,10 +1079,10 @@ public class MainActivity extends Activity implements BleLink.Listener {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         Button evaLive = Ui.button(this, "★ EVA 实时投屏", Ui.GREEN, true);
-        evaLive.setOnClickListener(v -> ble.startEvaCompatTest());
+        evaLive.setOnClickListener(v -> startEvaLiveGated());
         row.addView(evaLive, Ui.row1(this, 0));
         Button evaBtn = Ui.button(this, "EVA 投屏(静态)", Ui.GREEN, false);
-        evaBtn.setOnClickListener(v -> ble.startEvaTest());
+        evaBtn.setOnClickListener(v -> startEvaStaticGated());
         row.addView(evaBtn, Ui.row1(this, dp(8)));
         content.addView(row, Ui.ml(this, dp(16), dp(8), dp(16), 0));
 
@@ -1102,6 +1136,21 @@ public class MainActivity extends Activity implements BleLink.Listener {
         topbar.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         outer.addView(topbar);
         android.webkit.WebView wv = new android.webkit.WebView(this);
+        webView = wv;
+        wv.addJavascriptInterface(new NxtWebBridge(), "NXT");
+        wv.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public void onPageFinished(android.webkit.WebView view, String url) {
+                try {
+                    java.io.InputStream in = getAssets().open("theme/bridge.js");
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[4096]; int n;
+                    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                    in.close();
+                    view.evaluateJavascript(bo.toString("UTF-8"), null);
+                    updateWebView();
+                } catch (Exception ignored) {}
+            }
+        });
         android.webkit.WebSettings ws = wv.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -1110,6 +1159,23 @@ public class MainActivity extends Activity implements BleLink.Listener {
         outer.addView(wv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         root.addView(outer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         wv.loadUrl("file:///android_asset/theme/index.html");
+    }
+
+    private class NxtWebBridge {
+        @android.webkit.JavascriptInterface public void eva() { runOnUiThread(() -> ble.startEvaCompatTest()); }
+        @android.webkit.JavascriptInterface public void mirror() { runOnUiThread(() -> toggleScreenMirror()); }
+        @android.webkit.JavascriptInterface public void exitCast() { runOnUiThread(() -> ble.exitProjection()); }
+        @android.webkit.JavascriptInterface public void tip(String m) { runOnUiThread(() -> toast(m)); }
+    }
+
+    private void updateWebView() {
+        if (webView == null) return;
+        try {
+            boolean conn = lastState.contains("已连接") || lastState.contains("握手成功");
+            String js = "window.__dshSet && window.__dshSet({soc:" + liveSocV + ",odo:" + liveMilV
+                    + ",speed:" + liveSpeedV + ",connected:" + conn + "})";
+            webView.evaluateJavascript(js, null);
+        } catch (Exception ignored) {}
     }
 
     private void buildMeTab(LinearLayout content) {
@@ -1124,7 +1190,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
         LinearLayout card = Ui.card(this);
         card.addView(Ui.section(this, "ABOUT"));
-        kv(card, "应用", "手机仪表 v18.0");
+        kv(card, "应用", "手机仪表 v18.2");
         kv(card, "协议", "BLE 20 / BLE 21（新世代）");
         kv(card, "主题", "点晴亮色 · 浅色玻璃风");
         content.addView(card, Ui.ml(this, dp(16), dp(10), dp(16), 0));
@@ -1283,6 +1349,8 @@ private void ensurePermsThenConnect() {
     @Override public void onLog(String line) { appendLog(line); }
 
     @Override public void onState(String state) {
+        lastState = state;
+        updateWebView();
         if (statusView != null) {
             statusView.setText(state);
             boolean ok = state.contains("已连接") || state.contains("握手成功") || state.contains("就绪");
@@ -1331,6 +1399,7 @@ private void ensurePermsThenConnect() {
         }
         BleLink.setLive(liveSpeedV, liveSocV, liveVoltV, liveMilV, liveCurV);
         ble.onLiveData();
+        updateWebView();
     }
 
     @Override public void onFrame(String kind, String hex, String plain) {
