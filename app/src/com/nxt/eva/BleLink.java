@@ -1287,14 +1287,6 @@ public class BleLink {
 
     public boolean isCustomMode() { return customMode; }
 
-    /** 给 AI 助手用的当前车况摘要 */
-    public static String liveSummary() {
-        if (liveSpeed <= 0 && liveSoc < 0 && liveMileage < 0) return "（还没读到车辆数据）";
-        return "车速 " + liveSpeed + " km/h，电量 " + liveSoc + "%，电压约 "
-                + (liveVoltage > 0 ? String.format(java.util.Locale.US, "%.1f", liveVoltage) + "V" : "--")
-                + "，里程 " + (liveMileage >= 0 ? liveMileage : "--") + " km，电流 " + liveCurrent + "A";
-    }
-
     /** 每 5 秒清一次导航栏：距离/时间归零、路名统一 EVA-01（去掉旧路线/旧地名），到达时间=当前时间 */
     private void scheduleNavClear(final int gen) {
         Runnable r = new Runnable() {

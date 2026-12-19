@@ -11,7 +11,7 @@ $APP = "$NXT\app"
 $BUILD = "$NXT\build"
 $DIST = "$NXT\dist"
 
-$APK_NAME = 'NIU-EVA-v13.5.apk'
+$APK_NAME = 'shoujiyibiao.apk'
 
 # d8.bat / apksigner.bat 需要 java
 $env:JAVA_HOME = $JDK
@@ -24,18 +24,26 @@ if (Test-Path $BUILD) { Remove-Item -LiteralPath $BUILD -Recurse -Force }
 New-Item -ItemType Directory -Force -Path "$BUILD\classes", "$BUILD\dex", "$DIST" | Out-Null
 
 # 1. 编译资源并链接成基础 APK
+Step "aapt2 compile res"
+$resZip = "$BUILD\res.zip"
+if (Test-Path "$APP\res") {
+    & "$BT\aapt2.exe" compile --dir "$APP\res" -o $resZip
+    if ($LASTEXITCODE -ne 0) { throw "aapt2 compile res 失败 ($LASTEXITCODE)" }
+}
+
 Step "aapt2 link"
 $srcFiles = Get-ChildItem -Path "$APP\src" -Recurse -Filter *.java | ForEach-Object { $_.FullName }
 $aaptArgs = @(
     'link',
     '-A', "$NXT\app\assets",
+    '-R', $resZip,
     '-o', "$BUILD\base.apk",
     '--manifest', "$APP\AndroidManifest.xml",
     '-I', $JAR,
     '--min-sdk-version', '26',
     '--target-sdk-version', '36',
-    '--version-code', '1350',
-    '--version-name', '13.5',
+    '--version-code', '1621',
+    '--version-name', '16.2',
     '--auto-add-overlay'
 )
 & "$BT\aapt2.exe" @aaptArgs
@@ -64,7 +72,7 @@ if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $d8log -Encoding UTF8 | Sele
 
 # 4. 把 classes.dex 塞进 APK
 Step "打包 classes.dex"
-$py = (Get-Command python -ErrorAction SilentlyContinue).Source; if (-not $py) { $py = 'python' }
+$py = 'C:\Users\Administrator\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
 $packPy = @'
 import zipfile, shutil, sys, os
 base, dex, out = sys.argv[1], sys.argv[2], sys.argv[3]

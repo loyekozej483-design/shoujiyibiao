@@ -15,38 +15,25 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** 统一「点晴仪表 · 浅色玻璃」风格 UI 工具（无 XML，全部代码生成） */
+/** 统一的 EVA 霓虹风格 UI 工具（无 XML，全部代码生成） */
 public final class Ui {
 
-    public static final int BG0 = Color.parseColor("#C3D6EB");
-    public static final int BG1 = Color.parseColor("#F9FBFD");
-    public static final int CARD = Color.parseColor("#B8FFFFFF");
-    public static final int CARD2 = Color.parseColor("#D9FFFFFF");
-    public static final int STROKE = Color.parseColor("#F2FFFFFF");
-    public static final int ACCENT = Color.parseColor("#2E4A6C");
-    public static final int PURPLE = Color.parseColor("#5A4B9C");
-    public static final int PINK = Color.parseColor("#9B4F86");
-    public static final int GREEN = Color.parseColor("#1F7A5C");
-    public static final int CYAN = Color.parseColor("#1F6E9E");
-    public static final int AMBER = Color.parseColor("#A56A1A");
-    public static final int RED = Color.parseColor("#C0392B");
-    public static final int TEXT = Color.parseColor("#1B2838");
-    public static final int MUTED = Color.parseColor("#5D6C80");
-    public static final int DIM = Color.parseColor("#8E9BAD");
-    public static final int GLASS = Color.parseColor("#CCFFFFFF");
-
-    private static Typeface speedTf;
+    public static final int BG0 = Color.parseColor("#06020D");
+    public static final int BG1 = Color.parseColor("#140828");
+    public static final int CARD = Color.parseColor("#130A24");
+    public static final int CARD2 = Color.parseColor("#1B1032");
+    public static final int STROKE = Color.parseColor("#2E1B4D");
+    public static final int PURPLE = Color.parseColor("#B026FF");
+    public static final int PINK = Color.parseColor("#FF3D9A");
+    public static final int GREEN = Color.parseColor("#39FF14");
+    public static final int CYAN = Color.parseColor("#00E5FF");
+    public static final int AMBER = Color.parseColor("#FFC400");
+    public static final int RED = Color.parseColor("#FF2D55");
+    public static final int TEXT = Color.parseColor("#F0EAFA");
+    public static final int MUTED = Color.parseColor("#A390C2");
+    public static final int DIM = Color.parseColor("#5E4A7A");
 
     private Ui() {}
-
-    /** NXT Speed 字体（Barlow Condensed ExtraBold Italic）—— 大数字/标题用 */
-    public static Typeface speedType(Context c) {
-        if (speedTf == null) {
-            try { speedTf = Typeface.createFromAsset(c.getAssets(), "BarlowCondensed-ExtraBoldItalic.ttf"); }
-            catch (Exception e) { speedTf = Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC); }
-        }
-        return speedTf;
-    }
 
     public static int dp(Context c, float v) {
         return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f);
@@ -72,35 +59,27 @@ public final class Ui {
         return g;
     }
 
-    /** 页面背景：晴空浅色渐变（#c3d6eb → #d9e6f4 → #ecf3fa → #f9fbfd） */
-    public static GradientDrawable pageBg(Context c) {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#C3D6EB"), Color.parseColor("#D9E6F4"),
-                        Color.parseColor("#ECF3FA"), Color.parseColor("#F9FBFD")});
-        return g;
-    }
-
     public static Drawable pressable(Drawable bg, int rippleColor) {
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, null);
     }
 
-    /** 统一按钮：primary=墨蓝渐变胶囊，其它=白色玻璃胶囊 + 主题色字 */
+    /** 统一按钮：primary=渐变实心，其它=描边幽灵按钮 */
     public static Button button(Context c, String label, int accent, boolean primary) {
         Button b = new Button(c);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         b.setGravity(Gravity.CENTER);
-        b.setMinHeight(dp(c, 48));
-        b.setMinimumHeight(dp(c, 48));
+        b.setMinHeight(dp(c, 46));
+        b.setMinimumHeight(dp(c, 46));
         b.setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
         b.setStateListAnimator(null);
         if (primary) {
-            b.setBackground(pressable(grad(c, ACCENT, Color.parseColor("#50739B"), 24), Color.parseColor("#33FFFFFF")));
-            b.setTextColor(Color.WHITE);
+            b.setBackground(pressable(grad(c, accent, PINK, 14), Color.parseColor("#55FFFFFF")));
+            b.setTextColor(Color.parseColor("#0A0416"));
         } else {
-            b.setBackground(pressable(round(c, GLASS, STROKE, 24, 1.2f), Color.parseColor("#332E4A6C")));
+            b.setBackground(pressable(round(c, Color.parseColor("#1B1030"), accent, 14, 1.1f), Color.parseColor("#33FFFFFF")));
             b.setTextColor(accent);
         }
         return b;
@@ -116,27 +95,18 @@ public final class Ui {
         return t;
     }
 
-    /** NXT Speed 字体文本（数字/大标题） */
-    public static TextView speedText(Context c, String s, float sp, int color) {
-        TextView t = text(c, s, sp, color, true);
-        t.setTypeface(speedType(c));
-        t.setLetterSpacing(0.02f);
-        return t;
-    }
-
     public static TextView mono(Context c, String s, float sp, int color, boolean bold) {
         TextView t = text(c, s, sp, color, bold);
         t.setTypeface(Typeface.create(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL));
         return t;
     }
 
-    /** 玻璃卡片容器（圆角 22dp、白玻璃、白描边、柔和阴影） */
+    /** 卡片容器（圆角、描边、内边距） */
     public static LinearLayout card(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
-        l.setBackground(round(c, CARD, STROKE, 22, 1.4f));
-        l.setElevation(dp(c, 3));
+        l.setBackground(round(c, CARD, STROKE, 18, 1.0f));
         return l;
     }
 
@@ -155,7 +125,7 @@ public final class Ui {
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         e.setSingleLine(true);
         e.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-        e.setBackground(round(c, CARD2, Color.parseColor("#9FB8D0"), 16, 1.0f));
+        e.setBackground(round(c, CARD2, STROKE, 13, 1.0f));
         if (password) {
             e.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                     | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -163,7 +133,7 @@ public final class Ui {
         return e;
     }
 
-    /** 圆形图标按钮（浅色玻璃风） */
+    /** 圆形图标按钮（EVA 风格，用于车辆控制栏） */
     public static Button circleButton(Context c, String icon, int accent, boolean filled) {
         Button b = new Button(c);
         b.setText(icon);
@@ -176,14 +146,14 @@ public final class Ui {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         if (filled) {
-            g.setColors(new int[]{ACCENT, blend(accent)});
-            b.setTextColor(Color.WHITE);
+            g.setColors(new int[]{accent, blend(accent)});
+            b.setTextColor(Color.parseColor("#0A0416"));
         } else {
-            g.setColor(GLASS);
-            g.setStroke(dp(c, 1.4f), Color.parseColor("#C7D9EA"));
+            g.setColor(Color.parseColor("#150B2B"));
+            g.setStroke(dp(c, 1.6f), accent);
             b.setTextColor(accent);
         }
-        b.setBackground(pressable(g, Color.parseColor("#332E4A6C")));
+        b.setBackground(pressable(g, Color.parseColor("#44FFFFFF")));
         return b;
     }
 
@@ -194,11 +164,11 @@ public final class Ui {
         return Color.rgb(r, g, bl);
     }
 
-    /** 徽标/胶囊标签（白玻璃 + 彩色字） */
+    /** 徽标/胶囊标签 */
     public static TextView chip(Context c, String s, int color, int textColor) {
         TextView t = text(c, s, 11, textColor, true);
         t.setPadding(dp(c, 12), dp(c, 5), dp(c, 12), dp(c, 5));
-        t.setBackground(round(c, GLASS, STROKE, 20, 1.2f));
+        t.setBackground(round(c, Color.parseColor("#1B1030"), color, 20, 1.2f));
         return t;
     }
 
