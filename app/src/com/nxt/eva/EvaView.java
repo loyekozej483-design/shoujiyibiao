@@ -40,6 +40,10 @@ public class EvaView extends View {
     private String voltageLabel = "VOLTAGE · V";
     private boolean voltageEst = true;
     private String speedSource = "BLE";
+    private boolean asukaTheme = false;
+    private android.graphics.Bitmap asukaBmp;
+
+    public void setAsukaTheme(boolean b) { if (asukaTheme != b) { asukaTheme = b; invalidate(); } }
 
     public EvaView(Context c) { super(c); }
     public EvaView(Context c, AttributeSet a) { super(c, a); }
@@ -84,6 +88,7 @@ public class EvaView extends View {
         super.onDraw(c);
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) return;
+        if (asukaTheme) { drawAsuka(c, w, h); return; }
 
         // 背景渐变
         p.setShader(new LinearGradient(0, 0, w, h, BG_TOP, BG_BOT, Shader.TileMode.CLAMP));
@@ -249,6 +254,101 @@ public class EvaView extends View {
         c.drawText("BLE 20 · AES-128-ECB · SECURE LINK", dp(22), h - dp(18), p);
         String tag = "NERV // 01";
         c.drawText(tag, w - dp(22) - p.measureText(tag), h - dp(18), p);
+    }
+
+    private android.graphics.Bitmap asukaBitmap() {
+        if (asukaBmp == null) {
+            java.io.InputStream in = null;
+            try {
+                in = getContext().getAssets().open("eva02.png");
+                asukaBmp = android.graphics.BitmapFactory.decodeStream(in);
+            } catch (Exception e) { asukaBmp = null; }
+            finally { try { if (in != null) in.close(); } catch (Exception ignored) {} }
+        }
+        return asukaBmp;
+    }
+
+    /** 明日香 · 贰号机 主题（橙红配色 + 角色图） */
+    private void drawAsuka(Canvas c, int w, int h) {
+        p.setShader(new LinearGradient(0, 0, w, h, Color.parseColor("#2A090C"), Color.parseColor("#0A0203"), Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+        p.setColor(Color.parseColor("#22FF5A1F"));
+        c.drawRect(0, 0, w * 0.55f, h, p);
+
+        android.graphics.Bitmap bm = asukaBitmap();
+        if (bm != null) {
+            float ah = h * 0.74f;
+            float aw = ah * bm.getWidth() / (float) bm.getHeight();
+            float ax = w - aw - dp(4), ay = h - ah - dp(2);
+            android.graphics.Paint bp = new android.graphics.Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            c.drawBitmap(bm, null, new RectF(ax, ay, ax + aw, ay + ah), bp);
+        }
+
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(dp(1.3f));
+        p.setColor(Color.parseColor("#FF5A1F"));
+        c.drawRoundRect(new RectF(dp(8), dp(8), w - dp(8), h - dp(8)), dp(16), dp(16), p);
+        p.setStyle(Paint.Style.FILL);
+
+        p.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        p.setTextSize(dp(14));
+        p.setColor(Color.parseColor("#FF6A2A"));
+        c.drawText("明日香 · 贰号机", dp(22), dp(33), p);
+        p.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        p.setTextSize(dp(8));
+        p.setColor(Color.parseColor("#B98A6E"));
+        c.drawText("ASUKA // UNIT-02", dp(22), dp(45), p);
+
+        p.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        p.setTextSize(dp(10));
+        String st = "● " + stateText;
+        p.setColor(linked ? Color.parseColor("#FFB43C") : Color.parseColor("#FF5A1F"));
+        c.drawText(st, w - dp(22) - p.measureText(st), dp(33), p);
+
+        p.setColor(Color.parseColor("#55FF5A1F"));
+        p.setStrokeWidth(dp(1));
+        c.drawLine(dp(22), dp(54), w - dp(22), dp(54), p);
+
+        String sp = String.valueOf(speed);
+        glow.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        glow.setTextSize(dp(78));
+        glow.setColor(Color.parseColor("#FFF1E2"));
+        glow.setShadowLayer(dp(14), 0, 0, Color.parseColor("#CCFF5A1F"));
+        c.drawText(sp, dp(22), h * 0.53f, glow);
+        glow.clearShadowLayer();
+        float spW = glow.measureText(sp);
+        p.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        p.setTextSize(dp(13));
+        p.setColor(Color.parseColor("#FFB43C"));
+        c.drawText("KM/H", dp(22) + spW + dp(8), h * 0.53f, p);
+        p.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL));
+        p.setTextSize(dp(8));
+        p.setColor(Color.parseColor("#B98A6E"));
+        c.drawText("SPEED · " + speedSource, dp(24), h * 0.53f + dp(14), p);
+
+        p.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        p.setTextSize(dp(9));
+        p.setColor(Color.parseColor("#B98A6E"));
+        c.drawText("BATTERY", dp(24), h * 0.72f, p);
+        p.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        p.setTextSize(dp(34));
+        p.setColor(Color.parseColor("#FFB43C"));
+        String socStr = soc >= 0 ? String.valueOf(soc) : "--";
+        c.drawText(socStr, dp(22), h * 0.85f, p);
+        float socW = p.measureText(socStr);
+        p.setTextSize(dp(14));
+        p.setColor(Color.parseColor("#FF6A2A"));
+        c.drawText("%", dp(24) + socW, h * 0.85f, p);
+
+        p.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL));
+        p.setTextSize(dp(8));
+        p.setColor(Color.parseColor("#B98A6E"));
+        String sub = voltageText + "V  ·  ODO " + (mileage >= 0 ? String.valueOf(mileage) : "--")
+                + "  ·  " + (current >= 0 ? current + "A" : "--A");
+        c.drawText(sub, dp(24), h - dp(16), p);
+        String tag = "NERV // 02";
+        c.drawText(tag, w - dp(22) - p.measureText(tag), h - dp(16), p);
     }
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }

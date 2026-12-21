@@ -40,6 +40,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     private SharedPreferences prefs;
     private boolean wifiOnlyVehicle;
+    private boolean asukaTheme;
     private final Cloud cloud = new Cloud();
     private BleLink ble;
 
@@ -66,6 +67,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         super.onCreate(b);
         prefs = getSharedPreferences("niu", MODE_PRIVATE);
         wifiOnlyVehicle = prefs.getBoolean("wifiOnly", false);
+        asukaTheme = prefs.getBoolean("asukaTheme", false);
         MirrorCfg.load(this);
         ble = new BleLink(this, this);
         root = new LinearLayout(this);
@@ -77,7 +79,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v18.3（蓝牙校验）启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v18.4（明日香主题）启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -342,7 +344,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：18.3（蓝牙校验）\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：18.4\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -762,7 +764,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         header.setPadding(dp(20), dp(14), dp(20), dp(6));
         LinearLayout hLeft = new LinearLayout(this);
         hLeft.setOrientation(LinearLayout.VERTICAL);
-        TextView hTag = Ui.mono(this, "EVA-01 // UNIT-01", 10, Ui.PURPLE, true);
+        TextView hTag = Ui.mono(this, asukaTheme ? "EVA-02 // UNIT-02" : "EVA-01 // UNIT-01", 10, asukaTheme ? Ui.AMBER : Ui.PURPLE, true);
         hTag.setLetterSpacing(0.12f);
         hLeft.addView(hTag);
         TextView hTitle = Ui.text(this, "手机仪表 · EVA 驾驶舱", 17, Ui.TEXT, true);
@@ -780,6 +782,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         LinearLayout dashCard = Ui.card(this);
         dashCard.setPadding(dp(4), dp(4), dp(4), dp(4));
         eva = new EvaView(this);
+        eva.setAsukaTheme(asukaTheme);
         dashCard.addView(eva, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(296)));
         content.addView(dashCard, Ui.ml(this, dp(16), dp(6), dp(16), 0));
 
@@ -796,6 +799,15 @@ public class MainActivity extends Activity implements BleLink.Listener {
         rbtn.setOnClickListener(v -> ble.requestReadCodes("40004D40010941000810000010000610000710000C"));
         row.addView(rbtn, Ui.row1(this, dp(10)));
         content.addView(row, Ui.ml(this, dp(16), dp(12), dp(16), 0));
+
+        final Button themeBtn = Ui.button(this, asukaTheme ? "🎨 仪表主题：明日香 · 贰号机（点切换）" : "🎨 仪表主题：EVA-01 初号机（点切换）", asukaTheme ? Ui.AMBER : Ui.PURPLE, false);
+        themeBtn.setOnClickListener(v -> {
+            asukaTheme = !asukaTheme;
+            prefs.edit().putBoolean("asukaTheme", asukaTheme).apply();
+            showDash();
+            toast(asukaTheme ? "已切换主题：明日香 · 贰号机" : "已切换主题：EVA-01 初号机");
+        });
+        content.addView(themeBtn, Ui.ml(this, dp(16), dp(10), dp(16), 0));
 
         // 投屏
         LinearLayout row2 = new LinearLayout(this);
