@@ -28,6 +28,90 @@ public final class ImageSender {
     /** 每块最大 JPEG 数据字节数 */
     public static final int CHUNK = 501;
 
+    /** 明日香主题开关（由 MainActivity 按主题设置） */
+    public static volatile boolean asukaMode = false;
+    private static android.content.Context castCtx;
+    private static Bitmap asukaCastBmp;
+
+    public static void setCastContext(android.content.Context c) { castCtx = c; }
+
+    private static Bitmap asukaCastBitmap() {
+        if (asukaCastBmp == null && castCtx != null) {
+            try {
+                java.io.InputStream in = castCtx.getAssets().open("eva02.png");
+                asukaCastBmp = android.graphics.BitmapFactory.decodeStream(in);
+                in.close();
+            } catch (Exception e) { asukaCastBmp = null; }
+        }
+        return asukaCastBmp;
+    }
+
+    /** 明日香 · 贰号机 主题的实时投屏图（345×255） */
+    public static Bitmap renderAsukaCast(int speed, int soc, double voltageEst, long mileage, int current) {
+        Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        c.drawColor(Color.rgb(20, 4, 7));
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Color.argb(30, 255, 90, 31));
+        c.drawRect(0, 0, W * 0.56f, H, p);
+
+        Bitmap ab = asukaCastBitmap();
+        if (ab != null) {
+            Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            float ah = H * 0.94f;
+            float aw = ah * ab.getWidth() / (float) ab.getHeight();
+            float ax = W - aw - 1, ay = H - ah;
+            c.drawBitmap(ab, null, new RectF(ax, ay, ax + aw, ay + ah), bp);
+        }
+
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.4f);
+        p.setColor(Color.rgb(255, 90, 31));
+        c.drawRoundRect(new RectF(2, 2, W - 2, H - 2), 10, 10, p);
+        p.setStyle(Paint.Style.FILL);
+
+        p.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        p.setTextSize(15f);
+        p.setColor(Color.rgb(255, 106, 42));
+        c.drawText("明日香 · 贰号机", 14, 26, p);
+        p.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        p.setTextSize(8f);
+        p.setColor(Color.rgb(185, 138, 110));
+        c.drawText("ASUKA // UNIT-02", 14, 38, p);
+        String clock = new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date());
+        p.setTextSize(10f);
+        p.setColor(Color.rgb(255, 180, 60));
+        c.drawText(clock, W - 14 - p.measureText(clock), 26, p);
+
+        p.setTextSize(62f);
+        p.setColor(Color.rgb(255, 241, 226));
+        String sp = String.valueOf(speed);
+        c.drawText(sp, 12, 120, p);
+        float spW = p.measureText(sp);
+        p.setTextSize(13f);
+        p.setColor(Color.rgb(255, 180, 60));
+        c.drawText("KM/H", 18 + spW + 5, 112, p);
+
+        p.setTextSize(30f);
+        int socCol = soc <= 15 ? Color.rgb(255, 90, 31) : Color.rgb(255, 180, 60);
+        p.setColor(socCol);
+        c.drawText(soc >= 0 ? soc + "%" : "--%", 190, 78, p);
+
+        p.setTextSize(14f);
+        p.setColor(Color.rgb(255, 214, 170));
+        c.drawText(voltageEst > 0 ? String.format(Locale.US, "%.1fV", voltageEst) : "--V", 190, 102, p);
+        p.setColor(Color.rgb(255, 180, 60));
+        c.drawText("ODO " + (mileage >= 0 ? String.valueOf(mileage) : "--"), 190, 126, p);
+        c.drawText("CUR " + (current >= 0 ? String.valueOf(current) : "--") + "A", 190, 150, p);
+
+        p.setTextSize(8f);
+        p.setColor(Color.rgb(185, 138, 110));
+        c.drawText("BLE · SECURE LINK", 14, H - 8, p);
+        String tag = "NERV // 02";
+        c.drawText(tag, W - 14 - p.measureText(tag), H - 8, p);
+        return bmp;
+    }
+
 
     // ---------------- 实时 EVA 画面（345×255，数据来自 BLE） ----------------
 
@@ -172,7 +256,7 @@ public final class ImageSender {
 
     /** 编码实时 EVA 图（控制在 maxBytes 内：优先质量 55，逐级降低） */
     public static byte[] liveJpeg(int speed, int soc, double voltageEst, long mileage, int current, int maxBytes) {
-        Bitmap bmp = renderEvaLive(speed, soc, voltageEst, mileage, current);
+        Bitmap bmp = asukaMode ? renderAsukaCast(speed, soc, voltageEst, mileage, current) : renderEvaLive(speed, soc, voltageEst, mileage, current);
         byte[] out = null;
         for (int q = 40; q >= 15; q -= 5) {
             out = toJpeg(bmp, q);

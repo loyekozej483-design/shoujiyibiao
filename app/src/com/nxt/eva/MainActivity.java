@@ -68,6 +68,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
         prefs = getSharedPreferences("niu", MODE_PRIVATE);
         wifiOnlyVehicle = prefs.getBoolean("wifiOnly", false);
         asukaTheme = prefs.getBoolean("asukaTheme", false);
+        ImageSender.setCastContext(this);
+        ImageSender.asukaMode = asukaTheme;
         MirrorCfg.load(this);
         ble = new BleLink(this, this);
         root = new LinearLayout(this);
@@ -79,7 +81,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v18.6（FX风速自动标准模式）启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v18.7（明日香主题投屏）启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -346,7 +348,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：18.6\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：18.7\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -799,6 +801,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         dashCard.setPadding(dp(4), dp(4), dp(4), dp(4));
         eva = new EvaView(this);
         eva.setAsukaTheme(asukaTheme);
+        ImageSender.asukaMode = asukaTheme;
         dashCard.addView(eva, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(296)));
         content.addView(dashCard, Ui.ml(this, dp(16), dp(6), dp(16), 0));
 
@@ -820,6 +823,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         themeBtn.setOnClickListener(v -> {
             asukaTheme = !asukaTheme;
             prefs.edit().putBoolean("asukaTheme", asukaTheme).apply();
+            ImageSender.asukaMode = asukaTheme;
             showDash();
             toast(asukaTheme ? "已切换主题：明日香 · 贰号机" : "已切换主题：EVA-01 初号机");
         });
