@@ -79,7 +79,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         if (prefs.getInt("lastVersion", 0) != ver) {
             prefs.edit().remove("blockUntil").putInt("lastVersion", ver).apply();
         }
-        appendLog("=== 手机仪表 v18.5（FX风速 标准模式）启动 === " + new java.util.Date());
+        appendLog("=== 手机仪表 v18.6（FX风速自动标准模式）启动 === " + new java.util.Date());
         // 调试用：adb 广播控制（am broadcast -a com.nxt.eva.REPLAY）
         android.content.BroadcastReceiver dbg = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent it) {
@@ -321,6 +321,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
                     .putBoolean("bound", true)
                     .putString("account", account)
                     .putString("sn", v.sn)
+                    .putString("model", v.model)
+                    .putString("vname", v.name)
                     .putString("bleName", c.name)
                     .putString("bleMac", c.mac)
                     .putString("blePwd", c.password)
@@ -344,7 +346,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("登录失败（截图发我）")
                         .setMessage("错误：" + msg + "\n\n服务器返回：\n" + cloud.lastRaw
-                                + "\n\n版本：18.5\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
+                                + "\n\n版本：18.6\n请核对：账号/密码长度（输入 " + (accountTypedLen) + " 位）"
                                 + "\n请核对账号/密码/验证码（若提示密码错，可先在官方 App 重设密码）")
                         .setPositiveButton("好", null)
                         .show();
@@ -745,7 +747,21 @@ public class MainActivity extends Activity implements BleLink.Listener {
         return false;
     }
 
-    private void startEvaLiveGated() { if (bleProtocolOk()) ble.startEvaCompatTest(); }
+    private boolean isFxModel() {
+        String m = (prefs.getString("model", "") + " " + prefs.getString("vname", "") + " " + prefs.getString("bleName", "")).toUpperCase();
+        return m.contains("FX");
+    }
+
+    private void startEvaLiveGated() {
+        if (!bleProtocolOk()) return;
+        if (isFxModel()) {
+            appendLog("FX 风速：自动切到标准模式（数据到达即画 + 等待回执）");
+            toast("FX 风速：标准模式");
+            ble.startEvaLiveTest();
+        } else {
+            ble.startEvaCompatTest();
+        }
+    }
     private void startEvaStaticGated() { if (bleProtocolOk()) ble.startEvaTest(); }
 
     private void showDash() {
